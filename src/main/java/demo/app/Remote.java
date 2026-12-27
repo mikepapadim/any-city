@@ -104,7 +104,7 @@ final class Remote implements InputFile {
                 if (got.statusCode() < 500 || last) {
                     return got;
                 }
-                Thread.sleep(300L << i);
+                pause(i);
             } catch (TimeoutException e) {
                 answer.cancel(true);
                 if (last) {
@@ -114,11 +114,21 @@ final class Remote implements InputFile {
                 if (last) {
                     throw new IOException(e.getCause().toString(), e.getCause());
                 }
+                pause(i); // a refused connection fails at once, so without this all tries would be over at once
             } catch (InterruptedException e) {
                 answer.cancel(true);
                 Thread.currentThread().interrupt();
                 throw new IOException("stopped", e);
             }
+        }
+    }
+
+    private static void pause(int tries) throws IOException {
+        try {
+            Thread.sleep(500L << tries);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("stopped", e);
         }
     }
 

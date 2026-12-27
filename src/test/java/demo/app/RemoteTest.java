@@ -78,4 +78,35 @@ class RemoteTest {
         assertThrows(IOException.class, () -> file.readRange(0, 100));
         server.stop(0);
     }
+
+    @Test
+    void waitsForAServerThatRefusesAtFirst() throws Exception {
+        int port;
+        try (var free = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+            port = free.getLocalPort();
+        }
+        var late = HttpServer.create();
+        late.createContext("/", exchange -> {
+            exchange.getResponseHeaders().add("Content-Length", "7");
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        var opener = Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(1000);
+                late.bind(new InetSocketAddress("127.0.0.1", port), 0);
+                late.start();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        try {
+            var remote = new Remote("http://127.0.0.1:" + port + "/", new LongAdder());
+            remote.open();
+            assertEquals(7, remote.length());
+        } finally {
+            opener.join();
+            late.stop(0);
+        }
+    }
 }
