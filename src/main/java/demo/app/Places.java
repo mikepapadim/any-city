@@ -70,6 +70,11 @@ final class Places {
         return found.subList(0, Math.min(most, found.size()));
     }
 
+    /** All with a name, the largest first. */
+    static List<Place> all(String name) {
+        return ALL.byName.getOrDefault(plain(name), List.of()).stream().sorted(Comparator.comparingInt(Place::people).reversed()).toList();
+    }
+
     /** The largest place with a name, or null. */
     static Place named(String name) {
         return ALL.byName.getOrDefault(plain(name), List.of()).stream().max(Comparator.comparingInt(Place::people)).orElse(null);

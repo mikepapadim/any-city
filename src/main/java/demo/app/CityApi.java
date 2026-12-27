@@ -31,11 +31,21 @@ public class CityApi {
     public record Goal(String name, double lon, double lat) {
     }
 
-    private static final Map<String, String> CODE = Map.of("read", "Overture", "march", "Rays", "light", "Rays", "steady", "Light", "plan", "Eye");
+    private static final Map<String, String> CODE = Map.of("read", "Overture", "wish", "Wish", "march", "Rays", "light", "Rays", "steady", "Light", "plan", "Eye");
     private static volatile long startMillis;
+
+    /** What the page types, and what was understood. {@code hour} is null and the numbers are 0 where the sentence says nothing. */
+    public record Sentence(String text) {
+    }
+
+    public record Understood(Places.Place place, Double hour, int day, float distance, float pitch, boolean byModel, double seconds) {
+    }
 
     @Inject
     Studio studio;
+
+    @Inject
+    Language language;
 
     @ConfigProperty(name = "quarkus.http.port")
     int port;
@@ -70,6 +80,29 @@ public class CityApi {
             throw new BadRequestException();
         }
         studio.go(goal.name, goal.lon, goal.lat);
+    }
+
+    @POST
+    @Path("/wish")
+    public Understood wish(Sentence sentence) throws InterruptedException {
+        if (sentence == null || sentence.text == null || sentence.text.isBlank() || sentence.text.length() > 200) {
+            throw new BadRequestException();
+        }
+        var heard = language.hear(sentence.text.strip());
+        var answer = heard.answer();
+        return new Understood(answer.place(), Double.isNaN(answer.hour()) ? null : answer.hour(), answer.day(), answer.distance(), answer.pitch(), heard.byModel(), heard.seconds());
+    }
+
+    @GET
+    @Path("/language")
+    public Language.State language() {
+        return language.state();
+    }
+
+    @POST
+    @Path("/language")
+    public void fetchLanguage() {
+        language.fetch();
     }
 
     /** The sources as they are, for "Show the code". */

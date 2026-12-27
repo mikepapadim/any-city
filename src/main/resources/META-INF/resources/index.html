@@ -44,9 +44,10 @@ input[type=range] { appearance: none; height: 6px; border-radius: 6px; width: 10
 <section class="glass" id="ask">
     <h1>Any City</h1>
     <p>Name a city, and Java rebuilds it in light.</p>
-    <form id="form" autocomplete="off"><input id="wish" placeholder="Athens" aria-label="A city" maxlength="200"><button id="go">Go</button></form>
+    <form id="form" autocomplete="off"><input id="wish" placeholder="Athens, an hour before sunset" aria-label="A city, and when" maxlength="200"><button id="go">Go</button></form>
     <div id="hints" hidden></div>
     <div id="ideas"></div>
+    <div id="heard" aria-live="polite"></div>
 </section>
 <section class="glass" id="facts" aria-live="polite">
     <div id="place">&nbsp;</div>
@@ -175,15 +176,47 @@ $('wish').onkeydown = e => {
 };
 $('form').onsubmit = async e => {
   e.preventDefault(); typing++;
-  const place = listed[Math.max(chosen, 0)] ?? (await like($('wish').value))[0];
-  if (place) go(place); else stage(`There is no city called "${$('wish').value}" in the list`, true);
+  const text = $('wish').value.trim(), place = listed[chosen] ?? (/[\s,]/.test(text) ? null : listed[0]) ?? (await like(text)).find(p => [p.name, p.own].some(n => n.toLowerCase() === text.toLowerCase()));
+  if (!text) return;
+  heard(); hints([]);
+  if (place) go(place); else await wish(text);
 };
+function heard(text = '', offer) {
+  $('heard').textContent = text;
+  if (offer) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Download the language model once, 2.7 GB'; b.onclick = fetchModel; $('heard').append(' ', b); }
+}
+let wishes = 0;
+async function wish(text) {
+  const mine = ++wishes; heard('Reading your sentence, on the CPU');
+  let said;
+  try { const r = await fetch('/api/wish', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})}); if (!r.ok) throw r; said = await r.json(); } catch { if (mine === wishes) heard('That did not work. Pick a city from the list.'); return; }
+  if (mine !== wishes) return;
+  if (said.place) await go(said.place);
+  if (said.day) $('day').value = said.day;
+  if (said.hour !== null) $('hour').value = said.hour;
+  if (said.day || said.hour !== null) sun();
+  if (said.distance) Object.assign(view, {distance: said.distance, pitch: said.pitch});
+  $('wish').value = text;
+  if (!said.place) return heard('No city in the list is in that sentence.', !said.byModel);
+  heard(said.byModel ? `Understood in ${said.seconds.toFixed(1)} s: ${[`${said.place.name}, ${said.place.country}`, said.hour !== null && $('hour-out').textContent, said.day && $('day-out').textContent, said.distance && (said.distance > 1000 ? 'from high up' : 'near the roofs')].filter(Boolean).join(', ')}` : 'Only the city was looked for. Times and views need the language model.', !said.byModel);
+}
+async function fetchModel() {
+  await fetch('/api/language', {method: 'POST'});
+  const now = await (await fetch('/api/language')).json();
+  if (now.problem) return heard(now.problem, true);
+  if (now.there) return heard('The language model is ready. Ask again.');
+  heard(`Downloading the language model: ${Math.round(Math.max(now.part, 0) * 100)} %`); setTimeout(watchModel, 1000);
+}
+async function watchModel() {
+  const now = await (await fetch('/api/language')).json();
+  if (now.part >= 0) { heard(`Downloading the language model: ${Math.round(now.part * 100)} %`); setTimeout(watchModel, 1000); } else heard(now.there ? 'The language model is ready. Ask again.' : now.problem, !now.there);
+}
 for (const [name, lon, lat] of [['Paris', 2.3484, 48.8566], ['Athens', 23.7275, 37.9755], ['Tokyo', 139.7639, 35.6769], ['Manchester', -2.2426, 53.4808], ['Barcelona', 2.1650, 41.3930], ['Chicago', -87.6290, 41.8820], ['Hong Kong', 114.1640, 22.2830]]) {
   const b = document.createElement('button'); b.textContent = name; b.onclick = () => go({name, lon, lat}); $('ideas').append(b);
 }
 
 $('guesses').onclick = () => { const on = $('guesses').ariaPressed !== 'true'; $('guesses').ariaPressed = String(on); say({guesses: on}); };
-const PARTS = {read: 'Hardwood reads', march: 'A ray', light: 'The light', steady: 'Over time', plan: 'The plan'};
+const PARTS = {read: 'Hardwood reads', wish: 'The sentence', march: 'A ray', light: 'The light', steady: 'Over time', plan: 'The plan'};
 for (const [part, name] of Object.entries(PARTS)) { const b = document.createElement('button'); b.textContent = name; b.dataset.part = part; b.onclick = () => code(part); $('code').querySelector('nav').append(b); }
 async function code(part) {
   for (const b of $('code').querySelectorAll('nav button')) b.ariaPressed = String(b.dataset.part === part);

@@ -1,0 +1,41 @@
+# sentence | city, country (- for none) | from hour | to hour (- when nothing is said) | month (-) | view (-)
+Athens, an hour before sunset|Athens,GR|17.5|18.6|-|-
+Show me Paris at noon|Paris,FR|11.9|12.1|-|-
+Tokyo at midnight|Tokyo,JP|23.5|0.5|-|-
+Manchester on a winter morning|Manchester,GB|8|11|12|-
+London in Ontario at sunrise|London,CA|3.5|5.5|-|-
+Rome, golden hour in October|Rome,IT|15.5|17.5|10|-
+New York from a plane|New York,US|-|-|-|high
+Berlin at 17:30|Berlin,DE|17.4|17.6|-|-
+Sydney in summer, late afternoon|Sydney,AU|14|19|12|-
+Barcelona, close to the rooftops at dusk|Barcelona,ES|19|21|-|low
+Chicago at night|Chicago,US|20|24|-|-
+two hours after sunrise in Cairo|Cairo,EG|6|8|-|-
+Vienna in December at 3 pm|Vienna,AT|14.9|15.1|12|-
+The city of the Eiffel Tower in the evening light|Paris,FR|16|21|-|-
+Where the Colosseum stands, at dawn|Rome,IT|3|5.5|-|-
+Istanbul|Istanbul,TR|-|-|-|-
+Lisbon like a bird sees it, at sunset|Lisbon,PT|18|20|-|high
+Take me to Amsterdam in April|Amsterdam,NL|-|-|4|-
+Birmingham, Alabama, at noon|Birmingham,US|11.9|12.1|-|-
+I would like to see Prague in autumn, half an hour after sunrise|Prague,CZ|6|8|10|-
+Αθήνα, μία ώρα πριν τη δύση|Athens,GR|17.5|18.6|-|-
+Θεσσαλονίκη τα μεσάνυχτα|Thessaloniki,GR|23.5|0.5|-|-
+Paris au coucher du soleil|Paris,FR|19|20.2|-|-
+Lyon en hiver à midi|Lyon,FR|11.9|12.1|12|-
+Vue d'avion de Marseille le matin|Marseille,FR|7|10|-|high
+München im Oktober um 16 Uhr|Munich,DE|15.9|16.1|10|-
+Hamburg bei Nacht|Hamburg,DE|20|24|-|-
+Wien, eine Stunde nach Sonnenaufgang|Vienna,AT|4.5|6|-|-
+Madrid al amanecer|Madrid,ES|3.8|5.5|-|-
+Ciudad de México a las 18:00|Mexico City,MX|17.9|18.1|-|-
+Sevilla en agosto, a mediodía|Seville,ES|11.9|12.1|8|-
+Roma al tramonto|Rome,IT|18.5|20|-|-
+Milano di notte, vicino ai tetti|Milan,IT|20|24|-|low
+São Paulo à noite|Sao Paulo,BR|18|24|-|-
+Lisboa ao meio-dia em janeiro|Lisbon,PT|11.9|12.1|1|-
+東京の夕暮れ|Tokyo,JP|18|20.5|-|-
+大阪の朝|Osaka,JP|6|10|-|-
+Warszawa zimą o 15:00|Warsaw,PL|14.9|15.1|12|-
+Amsterdam bij zonsondergang|Amsterdam,NL|19.5|21|-|-
+Something beautiful, please|-|-|-|-|-

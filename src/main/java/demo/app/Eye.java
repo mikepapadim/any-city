@@ -4,6 +4,7 @@ import uk.ac.manchester.tornado.api.GridScheduler;
 import uk.ac.manchester.tornado.api.KernelContext;
 import uk.ac.manchester.tornado.api.TaskGraph;
 import uk.ac.manchester.tornado.api.TornadoExecutionPlan;
+import uk.ac.manchester.tornado.api.TornadoExecutionResult;
 import uk.ac.manchester.tornado.api.WorkerGrid1D;
 import uk.ac.manchester.tornado.api.WorkerGrid2D;
 import uk.ac.manchester.tornado.api.enums.DataTransferMode;
@@ -23,6 +24,7 @@ final class Eye implements AutoCloseable {
     final IntArray picture = new IntArray(DOTS);
     final FloatArray hit = new FloatArray(Rays.HIT * DOTS);
     private final TornadoExecutionPlan plan;
+    private TornadoExecutionResult last;
 
     Eye(City city) {
         var context = new KernelContext();
@@ -80,10 +82,16 @@ final class Eye implements AutoCloseable {
     }
 
     void look() {
-        plan.withGraph(1).execute();
+        last = plan.withGraph(1).execute();
         for (int i = 0; i < Rays.VIEW; i++) {
             before.set(i, view.get(i));
         }
+    }
+
+    /** What each dot of the last picture shows. Only for tests: it is much data. */
+    FloatArray hits() {
+        last.transferToHost(hit);
+        return hit;
     }
 
     /** Where the eye is, and where it looks. */
