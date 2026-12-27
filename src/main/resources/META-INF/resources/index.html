@@ -37,6 +37,7 @@ input[type=range] { appearance: none; height: 6px; border-radius: 6px; width: 10
 #credit { position: fixed; bottom: 6px; left: 20px; font-size: 12px; color: #ffffffb0; text-shadow: 0 0 4px #000; } #credit a { color: inherit; }
 #tag { position: fixed; pointer-events: none; padding: 8px 12px; border-radius: 12px; translate: -50% calc(-100% - 14px); } #tag b { display: block; font-size: 17px; } #tag span { color: var(--dim); }
 #code { inset: 20px 20px 90px auto; width: min(780px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: 10px; z-index: 2; background: #0e131cf5; } #code nav { display: flex; gap: 6px; flex-wrap: wrap; } #code pre { margin: 0; overflow: auto; flex: 1; font: 13px/1.5 ui-monospace, monospace; }
+#guesser { font-style: normal; }
 #machine { font-size: 13px; color: var(--dim); margin-top: 10px; border-top: 1px solid #ffffff1c; padding-top: 9px; }
 @media (max-width: 1440px) { #tools { bottom: 96px; } }
 @media (max-width: 820px) { #facts { top: auto; bottom: 170px; right: 20px; width: auto; left: 20px; padding: 10px 14px; } #facts dl, #machine, .key { display: none; } #time { grid-template-columns: auto 1fr auto; } #ideas { display: none; } #credit { display: none; } }
@@ -55,7 +56,7 @@ input[type=range] { appearance: none; height: 6px; border-radius: 6px; width: 10
     <div id="stage"></div>
     <dl><dt id="read-name">Read</dt><dd id="read"></dd><dt>Buildings</dt><dd id="count"></dd><dt>Highest mapped</dt><dd id="highest"></dd></dl>
     <div id="share"><i></i><i></i><i></i></div>
-    <div class="key"><span><i style="background:#55a5ea"></i><b id="k0"></b> mapped</span><span><i style="background:#dcb23c"></i><b id="k1"></b> by floors</span><span><i style="background:#e2643f"></i><b id="k2"></b> guessed</span></div>
+    <div class="key"><span><i style="background:#55a5ea"></i><b id="k0"></b> mapped</span><span><i style="background:#dcb23c"></i><b id="k1"></b> by floors</span><span><i style="background:#e2643f"></i><b id="k2"></b> guessed<em id="guesser"></em></span></div>
     <div id="machine"></div>
 </section>
 <div class="glass" id="time">
@@ -90,6 +91,7 @@ function hear(news) {
   $('count').textContent = number(news.buildings);
   $('highest').textContent = news.highest ? `${Math.round(news.highest)} m` : 'none';
   [news.mapped, news.floors, news.guessed].forEach((n, i) => { $('share').children[i].style.flex = n; $(`k${i}`).textContent = news.buildings ? `${n && n / news.buildings < .01 ? '<1' : Math.round(100 * n / news.buildings)}%` : ''; });
+  $('guesser').textContent = news.asked ? ' by a neural network' : '';
   if (news.millis) speed = `${news.millis.toFixed(1)} ms a picture`;
 }
 let speed = '';
@@ -218,7 +220,7 @@ for (const [name, lon, lat] of [['Paris', 2.3484, 48.8566], ['Athens', 23.7275, 
 }
 
 $('guesses').onclick = () => { const on = $('guesses').ariaPressed !== 'true'; $('guesses').ariaPressed = String(on); say({guesses: on}); };
-const PARTS = {read: 'Hardwood reads', wish: 'The sentence', march: 'A ray', light: 'The light', steady: 'Over time', plan: 'The plan'};
+const PARTS = {read: 'Hardwood reads', wish: 'The sentence', march: 'A ray', light: 'The light', network: 'The heights', steady: 'Over time', plan: 'The plan'};
 for (const [part, name] of Object.entries(PARTS)) { const b = document.createElement('button'); b.textContent = name; b.dataset.part = part; b.onclick = () => code(part); $('code').querySelector('nav').append(b); }
 async function code(part) {
   for (const b of $('code').querySelectorAll('nav button')) b.ariaPressed = String(b.dataset.part === part);

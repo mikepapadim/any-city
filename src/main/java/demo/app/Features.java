@@ -58,6 +58,7 @@ final class Features {
         Arrays.sort(logs, 0, logCount);
         float middle = logCount == 0 ? log(9) : logs[logCount / 2];
         float high = logCount == 0 ? log(20) : logs[logCount * 9 / 10];
+        float many = (float) Math.log1p(logCount) / 5 - 1;
         float[] bySize = bySize(all, known, areas, middle);
         var out = new float[which.length * COUNT];
         IntStream.range(0, which.length).parallel().forEach(n -> {
@@ -100,7 +101,7 @@ final class Features {
             out[at + 2] = rule - 2.3f;
             out[at + 3] = middle - 2.3f;
             out[at + 4] = high - 2.3f;
-            out[at + 5] = (float) Math.log1p(logCount) / 5 - 1;
+            out[at + 5] = many;
             out[at + 6] = log(area) / 2 - 2.5f;
             out[at + 7] = log(Math.max(around, 1)) - 4;
             out[at + 8] = (float) (4 * Math.PI * area / Math.max(around * around, 1));
