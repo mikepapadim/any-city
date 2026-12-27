@@ -1,0 +1,10 @@
+{
+  "catalogs": {},
+  "aliases": {
+    "anycity": {
+      "script-ref": "Demo.java",
+      "description": "Any City: name a city, and Java rebuilds it in light"
+    }
+  },
+  "templates": {}
+}
