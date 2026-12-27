@@ -157,8 +157,8 @@ final class Overture {
     private static void read(ParquetFileReader file, RowGroup group, boolean whole, double[] here, Shapes shapes, Consumer<List<Building>> arrivals, int[] tally) throws IOException {
         long start = group.columns().stream().mapToLong(column -> start(column.metaData())).min().orElseThrow();
         long size = group.columns().stream().mapToLong(column -> column.metaData().totalCompressedSize()).sum();
-        var columns = whole ? ColumnProjection.columns("geometry", "height", "min_height", "num_floors", "has_parts", "subtype", "class")
-                : ColumnProjection.columns("geometry", "height", "min_height", "num_floors");
+        var columns = whole ? ColumnProjection.columns("geometry", "height", "min_height", "num_floors", "roof_shape", "facade_material", "facade_color", "roof_color", "has_parts", "subtype", "class")
+                : ColumnProjection.columns("geometry", "height", "min_height", "num_floors", "roof_shape", "facade_material", "facade_color", "roof_color");
         try (var reader = file.buildColumnReaders(columns)
                 .filter(RowGroupPredicate.byteRange(start, start + size))
                 .filter(FilterPredicate.and(
@@ -173,12 +173,16 @@ final class Overture {
                 var floors = reader.getColumnReader("num_floors");
                 String[] kind = whole ? reader.getColumnReader("subtype").getStrings() : new String[count];
                 String[] use = whole ? reader.getColumnReader("class").getStrings() : new String[count];
+                String[] roof = reader.getColumnReader("roof_shape").getStrings();
+                String[] facade = reader.getColumnReader("facade_material").getStrings();
+                String[] colour = reader.getColumnReader("facade_color").getStrings();
+                String[] roofColour = reader.getColumnReader("roof_color").getStrings();
                 var parts = whole ? reader.getColumnReader("has_parts") : null;
                 var batch = new ArrayList<Building>(count);
                 for (int i = 0; i < count; i++) {
                     float[] walls = shapes.walls(outlines.buffer(i), outlines.start(i), outlines.end(i));
                     if (walls != null) {
-                        batch.add(new Building(walls, real(height, i, Float.NaN), real(base, i, 0), whole(floors, i), kind[i], use[i], role(parts, i)));
+                        batch.add(new Building(walls, real(height, i, Float.NaN), real(base, i, 0), whole(floors, i), kind[i], use[i], role(parts, i), roof[i], facade[i], colour[i], roofColour[i]));
                     }
                 }
                 synchronized (tally) {

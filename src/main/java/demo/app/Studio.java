@@ -76,6 +76,7 @@ public class Studio {
     private volatile Hour hour = new Hour(172, 17.6);
     private volatile boolean guesses;
     private volatile double lat = 40.75;
+    private volatile double lon = -73.985;
     private volatile Next next;
     private volatile City city;
     private volatile City.Plan shown;
@@ -226,12 +227,13 @@ public class Studio {
     }
 
     /** Goes to another place. The parts of its city are shown as they arrive. */
-    void go(String place, double lon, double toLat) {
+    void go(String place, double toLon, double toLat) {
         int mine;
         synchronized (this) {
             mine = ++visit;
         }
         lat = toLat;
+        lon = toLon;
         news = new News(place, "Looking for the right part of the file", "", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", false, 0);
         reader.execute(() -> {
             long start = System.nanoTime();
@@ -244,7 +246,7 @@ public class Studio {
                     }
                 }
                 var release = overture.release();
-                var file = Store.file(release.name(), lon, toLat);
+                var file = Store.file(release.name(), toLon, toLat);
                 if (Files.exists(file)) {
                     all.addAll(Store.read(InputFile.of(file)));
                     var kept = new Overture.Tally(0, all.size(), 0, Files.size(file));
@@ -254,7 +256,7 @@ public class Studio {
                 }
                 long before = overture.arrived.sum();
                 readBefore = before;
-                var tally = overture.read(lon, toLat, batch -> {
+                var tally = overture.read(toLon, toLat, batch -> {
                     if (mine != visit) {
                         throw new IllegalStateException("the visitor has gone on to another city");
                     }
@@ -353,7 +355,7 @@ public class Studio {
         for (int i = 0; i < starts.length; i++) {
             starts[i] = born.get(i);
         }
-        var plan = new City.Plan(all, known.heights(), known.sources(), starts);
+        var plan = new City.Plan(all, known.heights(), known.sources(), starts, lon, lat);
         if (mine == visit) {
             next = new Next(plan, mine);
         }

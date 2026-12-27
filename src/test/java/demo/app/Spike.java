@@ -47,7 +47,7 @@ final class Spike {
                 heights[i] = sources[i] == City.MAPPED ? b.height() : sources[i] == City.FLOORS ? b.floors() * 3.2f : 9;
             }
             start = System.nanoTime();
-            var plan = new City.Plan(all, heights, sources, new float[heights.length]);
+            var plan = new City.Plan(all, heights, sources, new float[heights.length], 0, 0);
             System.out.printf("  built in %.2f s, %d blocks, %d left out, top %.0f m%n", (System.nanoTime() - start) / 1e9, plan.blockCount, plan.left, plan.top);
             city.show(plan);
             if (eye == null) {

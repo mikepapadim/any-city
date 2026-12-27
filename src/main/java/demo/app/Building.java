@@ -11,10 +11,16 @@ package demo.app;
  *     where it begins, above the ground
  * @param floors
  *     as mapped, or 0
+ * @param roof
+ *     its shape as mapped, or null; so are the material of the facade, and the colours of the facade and of the roof
  * @param role
  *     {@link #WHOLE}, {@link #OUTLINE} or {@link #PART}
  */
-record Building(float[] walls, float height, float base, int floors, String kind, String use, int role) {
+record Building(float[] walls, float height, float base, int floors, String kind, String use, int role, String roof, String facade, String colour, String roofColour) {
+
+    Building(float[] walls, float height, float base, int floors, String kind, String use, int role) {
+        this(walls, height, base, floors, kind, use, role, null, null, null, null);
+    }
 
     static final int WHOLE = 0;
     static final int OUTLINE = 1; // its parts are mapped too, and show it better

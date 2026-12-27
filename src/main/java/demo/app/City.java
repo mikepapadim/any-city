@@ -20,7 +20,15 @@ final class City {
     static final int WALLS = 1 << 20;
     static final int BLOCKS = 1 << 17;
     static final int ENTRIES = 1 << 22;
-    static final int BLOCK = 7; // bottom, top, red, green, blue, where the height is from, when it began to grow
+    static final int BLOCK = 23; // bottom, top, red, green, blue, where the height is from, when it began to grow, and then:
+    static final int ROOF = 7; // its shape, see Looks
+    static final int FRAME = 8; // middle x and y, direction of the ridge x and y, half the length, half the width
+    static final int RISE = 14; // how far a sloped roof goes up, or how far a flat one lies below the edge
+    static final int SLOPE = 15; // across the ridge, and along it, 0 for a gable
+    static final int FACADE = 17;
+    static final int TILES = 18; // red, green, blue
+    static final int SHOP = 21;
+    static final int SEED = 22;
     static final int MAPPED = 0;
     static final int FLOORS = 1;
     static final int GUESSED = 2;
@@ -32,7 +40,7 @@ final class City {
     final IntArray cells = new IntArray(2 * CELLS * CELLS + 1); // where in the lists the walls of a square begin, and its blocks
     final IntArray lists = new IntArray(ENTRIES); // a block that covers the whole square is there as -1 - block
     final FloatArray tops = new FloatArray(CELLS * CELLS); // the highest point in each square
-    Plan plan = new Plan(List.of(), new float[0], new byte[0], new float[0]);
+    Plan plan = new Plan(List.of(), new float[0], new byte[0], new float[0], 0, 0);
 
     /** Shows another city. Only for the thread that owns the GPU. */
     void show(Plan next) {
@@ -58,6 +66,7 @@ final class City {
     static final class Plan {
 
         final List<Building> buildings = new ArrayList<>(); // that of each block
+        final int[] owner; // the block of the building, for the boxes on roofs; for all others itself
         final int blockCount;
         final int wallCount;
         final int left; // buildings that did not fit
@@ -76,7 +85,8 @@ final class City {
          * @param born
          *     when each began to grow, in seconds
          */
-        Plan(List<Building> all, float[] heights, byte[] sources, float[] born) {
+        Plan(List<Building> all, float[] heights, byte[] sources, float[] born, double lon, double lat) {
+            var looks = new Looks(lon, lat);
             var keep = new int[all.size()];
             int blocksNow = 0;
             int wallsNow = 0;
@@ -98,8 +108,26 @@ final class City {
                     lost++;
                 }
             }
-            blockCount = blocksNow;
-            wallCount = wallsNow;
+            int real = blocksNow;
+            var frames = new Looks.Frame[real];
+            var roofs = new int[real];
+            var boxes = new ArrayList<Box>();
+            for (int b = 0; b < real; b++) {
+                var building = all.get(keep[b]);
+                float height = Math.max(heights[keep[b]], building.base() + 1);
+                int seed = Looks.seed(building.walls());
+                frames[b] = Looks.Frame.of(building.walls());
+                roofs[b] = looks.roof(building, frames[b], height, seed);
+                if (roofs[b] == Looks.FLAT && frames[b] != null && height > 9 && building.role() != Building.PART) {
+                    boxes(boxes, building.walls(), frames[b], b, height, seed);
+                }
+            }
+            while (blocksNow + boxes.size() > BLOCKS || wallsNow + 4 * boxes.size() > WALLS) {
+                boxes.removeLast();
+            }
+            blockCount = blocksNow + boxes.size();
+            wallCount = wallsNow + 4 * boxes.size();
+            owner = new int[blockCount];
             left = lost;
             walls = new float[4 * wallCount];
             owners = new int[wallCount];
@@ -107,7 +135,8 @@ final class City {
             first = new int[blockCount + 1];
             float highest = 0;
             int wall = 0;
-            for (int b = 0; b < blockCount; b++) {
+            for (int b = 0; b < real; b++) {
+                owner[b] = b;
                 var building = all.get(keep[b]);
                 buildings.add(building);
                 float[] w = building.walls();
@@ -120,14 +149,41 @@ final class City {
                 float height = Math.max(heights[keep[b]], building.base() + 1);
                 blocks[at] = building.base();
                 blocks[at + 1] = height;
-                paint(at, height, w);
+                paint(at, height, building, looks, frames[b], roofs[b]);
                 blocks[at + 5] = sources[keep[b]];
                 blocks[at + 6] = born[keep[b]];
                 highest = Math.max(highest, height);
             }
+            for (int i = 0; i < boxes.size(); i++) {
+                var box = boxes.get(i);
+                int b = real + i;
+                int at = BLOCK * b;
+                int its = BLOCK * box.block;
+                owner[b] = box.block;
+                buildings.add(buildings.get(box.block));
+                first[b] = wall;
+                System.arraycopy(box.walls, 0, walls, 4 * wall, 16);
+                for (int j = 0; j < 4; j++) {
+                    owners[wall++] = b;
+                }
+                System.arraycopy(blocks, its, blocks, at, BLOCK);
+                blocks[at] = blocks[its + 1] - 1;
+                blocks[at + 1] = blocks[its + 1] + box.height;
+                blocks[at + RISE] = 0;
+                blocks[at + FACADE] = Looks.BLANK;
+                for (int j = 0; j < 3; j++) {
+                    blocks[at + 2 + j] = 0.5f * blocks[its + 2 + j] + 0.2f;
+                }
+                highest = Math.max(highest, blocks[at + 1]);
+            }
             first[blockCount] = wall;
             top = highest;
             lists = index();
+            for (int b = 0; b < real; b++) {
+                if (roofs[b] != Looks.FLAT) {
+                    slope(b, roofs[b], frames[b], looks, all.get(keep[b]));
+                }
+            }
         }
 
         /** Which outlines are not needed, because the parts of the building are there. */
@@ -147,21 +203,89 @@ final class City {
             return replaced;
         }
 
-        private static final float[][] WALLS_LOOK = {{.52f, .43f, .34f}, {.60f, .54f, .45f}, {.42f, .24f, .18f}, {.47f, .46f, .44f}, {.62f, .60f, .56f}, {.36f, .27f, .22f}};
-        private static final float[][] TOWERS_LOOK = {{.26f, .31f, .36f}, {.34f, .37f, .39f}, {.46f, .42f, .36f}, {.19f, .23f, .28f}, {.50f, .49f, .47f}};
+        /** On a flat roof: a lift, a stairwell, machines for the air. */
+        private record Box(float[] walls, float height, int block) {
+        }
 
-        /** The colours are made up: hardly any are mapped. */
-        private void paint(int at, float height, float[] w) {
-            int seed = Float.floatToIntBits(w[0]) * 31 + Float.floatToIntBits(w[1]);
-            seed = (seed ^ seed >>> 15) * 0x2c1b3c6d;
-            seed = (seed ^ seed >>> 12) * 0x297a2d39;
-            seed ^= seed >>> 16;
-            float[][] looks = height > 70 ? TOWERS_LOOK : WALLS_LOOK;
-            float[] look = looks[(seed & 0xffff) % looks.length];
-            float light = 0.85f + 0.3f * ((seed >>> 16 & 0xff) / 255f);
-            for (int i = 0; i < 3; i++) {
-                blocks[at + 2 + i] = look[i] * light;
+        private static void boxes(List<Box> boxes, float[] w, Looks.Frame frame, int block, float height, int seed) {
+            float area = Shapes.area(w);
+            int count = area < 130 ? 0 : area < 500 ? 1 : area < 1500 ? 2 : 4;
+            for (int i = 0; i < count; i++) {
+                float half = (i == 0 ? 2.2f : 1.2f) + 1.6f * Looks.chance(seed, 20 + i);
+                float deep = (i == 0 ? 1.7f : 1.0f) + 1.2f * Looks.chance(seed, 30 + i);
+                float u = (Looks.chance(seed, 40 + i) - .5f) * 1.5f * (frame.length() - half);
+                float v = (Looks.chance(seed, 50 + i) - .5f) * 1.3f * (frame.width() - deep);
+                var x = new float[4];
+                var y = new float[4];
+                boolean on = true;
+                for (int c = 0; c < 4; c++) {
+                    float cu = u + (c == 0 || c == 3 ? -half : half);
+                    float cv = v + (c < 2 ? -deep : deep);
+                    x[c] = frame.x() + cu * frame.ax() - cv * frame.ay();
+                    y[c] = frame.y() + cu * frame.ay() + cv * frame.ax();
+                    on = on && inside(w, 0, w.length / 4, x[c], y[c]);
+                }
+                if (on) {
+                    boxes.add(new Box(new float[] {x[0], y[0], x[1], y[1], x[1], y[1], x[2], y[2], x[2], y[2], x[3], y[3], x[3], y[3], x[0], y[0]}, (i == 0 ? 2.4f : 1.1f) + 1.2f * Looks.chance(seed, 60 + i), block));
+                }
             }
+        }
+
+        private void paint(int at, float height, Building building, Looks looks, Looks.Frame frame, int roof) {
+            int seed = Looks.seed(building.walls());
+            int facade = looks.facade(building, height, seed);
+            System.arraycopy(looks.colour(building, facade, seed), 0, blocks, at + 2, 3);
+            System.arraycopy(looks.roofColour(building, roof, seed), 0, blocks, at + TILES, 3);
+            blocks[at + FACADE] = facade;
+            blocks[at + SHOP] = building.base() == 0 && looks.shop(building, height, seed) ? 1 : 0;
+            blocks[at + SEED] = seed & 0xffff;
+            if (roof == Looks.FLAT && building.role() != Building.PART && height > 6) {
+                blocks[at + RISE] = 0.5f + 0.5f * Looks.chance(seed, 10);
+            }
+        }
+
+        /** Gives a building a sloped roof. In a row of houses the ridge runs from neighbour to neighbour. */
+        private void slope(int b, int roof, Looks.Frame frame, Looks looks, Building building) {
+            boolean ends = built(b, frame, frame.length() + .8f, 0) && built(b, frame, -frame.length() - .8f, 0);
+            boolean sides = built(b, frame, 0, frame.width() + .8f) && built(b, frame, 0, -frame.width() - .8f);
+            boolean mapped = building.roof() != null;
+            if (sides && !ends && frame.length() < 11) {
+                frame = frame.turned();
+                ends = true;
+            }
+            if (ends && roof == Looks.HIPPED && !mapped) {
+                roof = Looks.GABLED;
+            }
+            int at = BLOCK * b;
+            float rise = looks.rise(roof, frame, blocks[at + 1] - blocks[at], Looks.seed(building.walls()));
+            float slope = rise / (roof == Looks.MANSARD ? Math.min(1.5f, frame.width() * .6f) : frame.width());
+            blocks[at + ROOF] = roof;
+            blocks[at + FRAME] = frame.x();
+            blocks[at + FRAME + 1] = frame.y();
+            blocks[at + FRAME + 2] = frame.ax();
+            blocks[at + FRAME + 3] = frame.ay();
+            blocks[at + FRAME + 4] = frame.length();
+            blocks[at + FRAME + 5] = frame.width();
+            blocks[at + RISE] = rise;
+            blocks[at + SLOPE] = slope;
+            blocks[at + SLOPE + 1] = roof == Looks.GABLED || ends ? 0 : roof == Looks.HIPPED ? Math.max(slope, rise / frame.length()) : slope;
+        }
+
+        /** Whether another building stands at a place, given along and across the frame of this one. */
+        private boolean built(int b, Looks.Frame frame, float u, float v) {
+            float x = frame.x() + u * frame.ax() - v * frame.ay();
+            float y = frame.y() + u * frame.ay() + v * frame.ax();
+            if (Math.abs(x) >= EDGE || Math.abs(y) >= EDGE) {
+                return false;
+            }
+            int cell = cell(y) * CELLS + cell(x);
+            for (int i = cells[2 * cell + 1]; i < cells[2 * cell + 2]; i++) {
+                int other = lists[i] < 0 ? -1 - lists[i] : lists[i];
+                if (other != b && blocks[BLOCK * other] == 0 && (lists[i] < 0 || inside(walls, first[other], first[other + 1], x, y))) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** Which walls and blocks are in which square: once to count them, once to write them down. */
@@ -253,7 +377,7 @@ final class City {
         }
 
         float height(int block) {
-            return blocks[BLOCK * block + 1];
+            return blocks[BLOCK * owner[block] + 1];
         }
 
         int source(int block) {

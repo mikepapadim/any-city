@@ -27,6 +27,7 @@
 //SOURCES src/main/java/demo/app/Heights.java
 //SOURCES src/main/java/demo/app/Language.java
 //SOURCES src/main/java/demo/app/Light.java
+//SOURCES src/main/java/demo/app/Looks.java
 //SOURCES src/main/java/demo/app/Main.java
 //SOURCES src/main/java/demo/app/Overture.java
 //SOURCES src/main/java/demo/app/Places.java

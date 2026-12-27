@@ -30,13 +30,14 @@ final class Store {
             .primitive("role", PhysicalType.INT32, RepetitionType.REQUIRED)
             .primitive("kind", PhysicalType.BYTE_ARRAY, RepetitionType.REQUIRED)
             .primitive("use", PhysicalType.BYTE_ARRAY, RepetitionType.REQUIRED)
+            .primitive("look", PhysicalType.BYTE_ARRAY, RepetitionType.REQUIRED) // roof, facade, and their colours, with | between
             .build();
 
     private Store() {
     }
 
     static Path file(String release, double lon, double lat) {
-        return Path.of(System.getProperty("user.home"), ".cache", "any-city", release, String.format(java.util.Locale.ROOT, "%.4f_%.4f.parquet", lon, lat));
+        return Path.of(System.getProperty("user.home"), ".cache", "any-city", release + "-2", String.format(java.util.Locale.ROOT, "%.4f_%.4f.parquet", lon, lat));
     }
 
     static void write(Path file, List<Building> all) throws IOException {
@@ -48,6 +49,7 @@ final class Store {
         var roles = new int[n];
         var kinds = new byte[n][];
         var uses = new byte[n][];
+        var looks = new byte[n][];
         for (int i = 0; i < n; i++) {
             var b = all.get(i);
             outlines[i] = pack(b.walls());
@@ -57,12 +59,13 @@ final class Store {
             roles[i] = b.role();
             kinds[i] = text(b.kind());
             uses[i] = text(b.use());
+            looks[i] = text(b.roof() == null && b.facade() == null && b.colour() == null && b.roofColour() == null ? null : plain(b.roof()) + "|" + plain(b.facade()) + "|" + plain(b.colour()) + "|" + plain(b.roofColour()));
         }
         Files.createDirectories(file.toAbsolutePath().getParent());
         var half = file.resolveSibling(file.getFileName() + ".part");
         try (var writer = ParquetFileWriter.create(OutputFile.of(half), SCHEMA)) {
             writer.columnWriter().writeBatch(batch -> batch.bytes("outline", outlines).floats("height", heights).floats("base", bases)
-                    .ints("floors", floors).ints("role", roles).bytes("kind", kinds).bytes("use", uses));
+                    .ints("floors", floors).ints("role", roles).bytes("kind", kinds).bytes("use", uses).bytes("look", looks));
         }
         Files.move(half, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
@@ -78,12 +81,24 @@ final class Store {
                 int[] roles = reader.getColumnReader("role").getInts();
                 var kinds = reader.getColumnReader("kind").getBinaries();
                 var uses = reader.getColumnReader("use").getBinaries();
+                var looks = reader.getColumnReader("look").getBinaries();
                 for (int i = 0; i < reader.getRecordCount(); i++) {
-                    all.add(new Building(unpack(outlines[i]), heights[i], bases[i], floors[i], text(kinds[i]), text(uses[i]), roles[i]));
+                    String[] look = looks[i].length == 0 ? NOTHING : text(looks[i]).split("\\|", -1);
+                    all.add(new Building(unpack(outlines[i]), heights[i], bases[i], floors[i], text(kinds[i]), text(uses[i]), roles[i], known(look[0]), known(look[1]), known(look[2]), known(look[3])));
                 }
             }
         }
         return all;
+    }
+
+    private static final String[] NOTHING = {"", "", "", ""};
+
+    private static String plain(String text) {
+        return text == null ? "" : text.replace('|', ' ');
+    }
+
+    private static String known(String text) {
+        return text.isEmpty() ? null : text.intern();
     }
 
     private static byte[] text(String text) {

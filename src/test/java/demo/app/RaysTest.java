@@ -24,7 +24,7 @@ class RaysTest {
         try (var in = RaysTest.class.getResourceAsStream("/first.parquet")) {
             List<Building> all = Store.read(InputFile.of(ByteBuffer.wrap(in.readAllBytes())));
             var known = Heights.simple(all);
-            plan = new City.Plan(all, known.heights(), known.sources(), new float[all.size()]);
+            plan = new City.Plan(all, known.heights(), known.sources(), new float[all.size()], -73.985, 40.75);
         }
         city = new City();
         city.show(plan);
@@ -42,18 +42,78 @@ class RaysTest {
         return Rays.march(city.walls, city.owners, city.blocks, city.first, city.cells, city.lists, city.tops, view, hit, 0, o[0], o[1], o[2], d[0], d[1], d[2], any);
     }
 
+    private static double its(int b, int what) {
+        return city.blocks.get(City.BLOCK * b + what);
+    }
+
+    private static boolean within(int from, int to, double x, double y) {
+        boolean in = false;
+        for (int w = from; w < to; w++) {
+            double ay = city.walls.get(4 * w + 1);
+            double by = city.walls.get(4 * w + 3);
+            double ax = city.walls.get(4 * w);
+            if (ay > y != by > y && x < ax + (y - ay) / (by - ay) * (city.walls.get(4 * w + 2) - ax)) {
+                in = !in;
+            }
+        }
+        return in;
+    }
+
+    /** The planes of a sloped roof, each as z = a + b x + c y. */
+    private static double[][] planes(int b) {
+        double top = its(b, 1);
+        double eaves = top - its(b, City.RISE);
+        double rx = its(b, City.FRAME + 2);
+        double ry = its(b, City.FRAME + 3);
+        double across = its(b, City.SLOPE);
+        double ends = its(b, City.SLOPE + 1);
+        var directions = ends > 0 ? new double[][] {{-ry, rx, across, 5}, {ry, -rx, across, 5}, {rx, ry, ends, 4}, {-rx, -ry, ends, 4}} : new double[][] {{-ry, rx, across, 5}, {ry, -rx, across, 5}};
+        var planes = new double[directions.length + 1][];
+        planes[0] = new double[] {top, 0, 0};
+        for (int i = 0; i < directions.length; i++) {
+            var to = directions[i];
+            double x = its(b, City.FRAME) + to[0] * its(b, City.FRAME + (int) to[3]); // a point at the eaves
+            double y = its(b, City.FRAME + 1) + to[1] * its(b, City.FRAME + (int) to[3]);
+            planes[i + 1] = new double[] {eaves + to[2] * (to[0] * x + to[1] * y), -to[2] * to[0], -to[2] * to[1]};
+        }
+        return planes;
+    }
+
+    private static double height(int b, double x, double y) {
+        if (its(b, City.ROOF) == Looks.FLAT) {
+            return its(b, 1);
+        }
+        double lowest = Double.MAX_VALUE;
+        for (var plane : planes(b)) {
+            lowest = Math.min(lowest, plane[0] + plane[1] * x + plane[2] * y);
+        }
+        return lowest;
+    }
+
+    /** Where a ray meets a roof from outside: it meets a plane there, and no other plane is lower. */
+    private static double[] roofs(int b, float[] o, float[] d) {
+        if (its(b, City.ROOF) == Looks.FLAT) {
+            return new double[] {d[2] < 0 ? (its(b, 1) - its(b, City.RISE) - o[2]) / d[2] : -1};
+        }
+        var planes = planes(b);
+        var found = new double[planes.length];
+        for (int i = 0; i < planes.length; i++) {
+            var plane = planes[i];
+            double steep = d[2] - plane[1] * d[0] - plane[2] * d[1];
+            double far = (plane[0] + plane[1] * o[0] + plane[2] * o[1] - o[2]) / steep;
+            double z = o[2] + d[2] * far;
+            found[i] = steep < 0 && z <= height(b, o[0] + d[0] * far, o[1] + d[1] * far) + 1e-6 * Math.max(far, 1) ? far : -1;
+        }
+        return found;
+    }
+
     /** Every wall and every roof, without the grid, in double precision. */
     private static double slow(float[] o, float[] d) {
         double best = d[2] < 0 ? -o[2] / (double) d[2] : Rays.FAR;
         for (int b = 0; b < plan.blockCount; b++) {
             double low = city.blocks.get(City.BLOCK * b);
-            double high = city.blocks.get(City.BLOCK * b + 1);
             int from = city.first.get(b);
             int to = city.first.get(b + 1);
-            boolean in = false;
-            double roof = d[2] < 0 ? (high - o[2]) / d[2] : -1;
-            double x = o[0] + d[0] * roof;
-            double y = o[1] + d[1] * roof;
             for (int w = from; w < to; w++) {
                 double ax = city.walls.get(4 * w);
                 double ay = city.walls.get(4 * w + 1);
@@ -63,15 +123,14 @@ class RaysTest {
                 double far = ((ax - o[0]) * ey - (ay - o[1]) * ex) / turn;
                 double along = ((ax - o[0]) * d[1] - (ay - o[1]) * d[0]) / turn;
                 double z = o[2] + d[2] * far;
-                if (turn != 0 && far > 0.01 && far < best && along >= 0 && along <= 1 && z >= low && z <= high) {
+                if (turn != 0 && far > 0.01 && far < best && along >= 0 && along <= 1 && z >= low && z <= height(b, o[0] + d[0] * far, o[1] + d[1] * far)) {
                     best = far;
                 }
-                if (ay > y != ay + ey > y && x < ax + (y - ay) / ey * ex) {
-                    in = !in;
-                }
             }
-            if (in && roof > 0.01 && roof < best) {
-                best = roof;
+            for (double roof : roofs(b, o, d)) {
+                if (roof > 0.01 && roof < best && within(from, to, o[0] + d[0] * roof, o[1] + d[1] * roof)) {
+                    best = roof;
+                }
             }
         }
         return best;

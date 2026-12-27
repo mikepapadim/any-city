@@ -22,14 +22,16 @@ final class Film {
         TornadoRuntimeProvider.setProperty(RuntimeFlags.DEVICE_MEMORY, 3L << 30);
         List<Building> all;
         double lat = 40.75;
+        double lon = -73.985;
         if (args[0].equals("first")) {
             try (var in = Film.class.getResourceAsStream("/first.parquet")) {
                 all = Store.read(InputFile.of(ByteBuffer.wrap(in.readAllBytes())));
             }
         } else {
             String[] place = args[0].split(",");
+            lon = Double.parseDouble(place[0]);
             lat = Double.parseDouble(place[1]);
-            all = Store.read(InputFile.of(Store.file(new Overture().release().name(), Double.parseDouble(place[0]), lat)));
+            all = Store.read(InputFile.of(Store.file(new Overture().release().name(), lon, lat)));
         }
         boolean grow = args[3].equals("true");
         var born = new float[all.size()];
@@ -40,7 +42,7 @@ final class Film {
         System.setProperty("jitnn.backend", "tornado");
         var guessers = args[0].equals("first") ? List.<Guesser>of() : Guesser.trained(); // as the demo does it
         var known = guessers.isEmpty() ? Heights.simple(all) : Heights.learned(all, rows -> Guesser.together(guessers, rows));
-        var plan = new City.Plan(all, known.heights(), known.sources(), born);
+        var plan = new City.Plan(all, known.heights(), known.sources(), born, lon, lat);
         var city = new City();
         city.show(plan);
         double[] from = numbers(args[4]);
