@@ -20,13 +20,18 @@ class RaysTest {
     private static City.Plan plan;
 
     @BeforeAll
-    static void build() throws Exception {
+    static void read() throws Exception {
+        city = new City();
+        build(-73.985, 40.75);
+    }
+
+    /** The shapes of Midtown, with the roofs that they would have in some part of the world. */
+    private static void build(double lon, double lat) throws Exception {
         try (var in = RaysTest.class.getResourceAsStream("/first.parquet")) {
             List<Building> all = Store.read(InputFile.of(ByteBuffer.wrap(in.readAllBytes())));
             var known = Heights.simple(all);
-            plan = new City.Plan(all, known.heights(), known.sources(), new float[all.size()], -73.985, 40.75);
+            plan = new City.Plan(all, known.heights(), known.sources(), new float[all.size()], lon, lat);
         }
-        city = new City();
         city.show(plan);
     }
 
@@ -137,7 +142,17 @@ class RaysTest {
     }
 
     @Test
-    void gridFindsWhatASearchOfEverythingFinds() {
+    void gridFindsWhatASearchOfEverythingFinds() throws Exception {
+        search();
+        build(11.575, 48.137); // Munich
+        long sloped = java.util.stream.IntStream.range(0, plan.blockCount).filter(b -> city.blocks.get(City.BLOCK * b + City.ROOF) > 0).count();
+        System.out.println(sloped + " of " + plan.blockCount + " roofs are sloped");
+        assertTrue(sloped > 1000);
+        search();
+        build(-73.985, 40.75);
+    }
+
+    private static void search() {
         var random = new Random(5);
         var view = view();
         var hit = new FloatArray(Rays.HIT);
@@ -165,7 +180,14 @@ class RaysTest {
 
     @Test
     @Tag("gpu")
-    void gpuSeesWhatJavaSees() {
+    void gpuSeesWhatJavaSees() throws Exception {
+        compare();
+        build(11.575, 48.137);
+        compare();
+        build(-73.985, 40.75);
+    }
+
+    private static void compare() {
         try (var eye = new Eye(city)) {
             eye.load();
             Eye.stand(eye.view, -900, -1100, 520, 0, 0, 30, 0.72f);

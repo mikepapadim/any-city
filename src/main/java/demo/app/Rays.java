@@ -445,7 +445,7 @@ final class Rays {
                 r = blocks.get(its + City.TILES);
                 g = blocks.get(its + City.TILES + 1);
                 b = blocks.get(its + City.TILES + 2);
-                float shade = 0.82f + 0.36f * worn(x * 0.35f, y * 0.35f, seed);
+                float shade = 0.90f + 0.20f * worn(x * 0.16f, y * 0.16f, seed);
                 if (blocks.get(its + City.ROOF) > 0.5f && nz < 0.99f) { // rows of tiles
                     float close = TornadoMath.clamp(1.5f - t / 160, 0, 1);
                     float row = z / 0.28f;
@@ -603,9 +603,9 @@ final class Rays {
                     }
                 } else if (shops && v >= high && near > 0) { // the sign above
                     float sign = chance(seed + column * 7919 + 9);
-                    r = r * (1 - near) + near * (0.10f + 0.40f * sign * sign);
-                    g = g * (1 - near) + near * (0.10f + 0.28f * chance(seed + column * 7919 + 10));
-                    b = b * (1 - near) + near * (0.10f + 0.28f * chance(seed + column * 7919 + 11));
+                    r = r * (1 - near) + near * (0.07f + 0.30f * sign * sign);
+                    g = g * (1 - near) + near * (0.07f + 0.13f * chance(seed + column * 7919 + 10));
+                    b = b * (1 - near) + near * (0.07f + 0.17f * chance(seed + column * 7919 + 11));
                 } else if (room && facade == Looks.PLASTER && floor > 0 && chance(seed + 6) < 0.45f && v < 0.36f && u > 0.12f && u < 0.88f) { // a balcony
                     float bar = along / 0.14f - TornadoMath.floor(along / 0.14f);
                     float iron = v < 0.05f ? 0.75f : v > 0.33f ? 0.35f : 1 - close * (bar < 0.3f ? 0.6f : 0) - (1 - close) * 0.18f;

@@ -36,18 +36,18 @@ final class Looks {
     }
 
     private static final float[][] BRICKS = {{.33f, .15f, .10f}, {.39f, .20f, .13f}, {.27f, .13f, .10f}, {.42f, .29f, .19f}, {.36f, .24f, .17f}};
-    private static final float[][] STONES = {{.56f, .50f, .40f}, {.61f, .55f, .45f}, {.50f, .46f, .39f}, {.44f, .41f, .37f}};
-    private static final float[][] CONCRETES = {{.46f, .45f, .43f}, {.55f, .54f, .51f}, {.38f, .38f, .37f}, {.60f, .57f, .52f}};
+    private static final float[][] STONES = {{.45f, .40f, .32f}, {.49f, .44f, .36f}, {.40f, .37f, .31f}, {.35f, .33f, .30f}};
+    private static final float[][] CONCRETES = {{.38f, .37f, .35f}, {.45f, .44f, .42f}, {.31f, .31f, .30f}, {.49f, .47f, .43f}};
     private static final float[][] GLASSES = {{.10f, .14f, .17f}, {.13f, .16f, .17f}, {.08f, .11f, .15f}, {.16f, .16f, .15f}};
     private static final float[][] METALS = {{.48f, .50f, .51f}, {.36f, .41f, .45f}, {.55f, .54f, .50f}};
     private static final float[][] SLATE = {{.13f, .14f, .16f}, {.17f, .17f, .18f}, {.20f, .19f, .18f}};
     private static final float[][] ZINC = {{.30f, .33f, .36f}, {.26f, .28f, .31f}, {.34f, .36f, .38f}};
-    private static final float[][] TILES = {{.42f, .17f, .10f}, {.36f, .15f, .10f}, {.47f, .22f, .13f}, {.29f, .14f, .11f}};
-    private static final float[][] TERRACOTTA = {{.50f, .27f, .16f}, {.55f, .32f, .20f}, {.44f, .23f, .15f}};
+    private static final float[][] TILES = {{.27f, .125f, .085f}, {.23f, .115f, .085f}, {.30f, .155f, .10f}, {.19f, .105f, .085f}};
+    private static final float[][] TERRACOTTA = {{.33f, .20f, .13f}, {.37f, .24f, .16f}, {.29f, .17f, .12f}};
     private static final float[][] SHINGLES = {{.19f, .18f, .17f}, {.25f, .21f, .18f}, {.15f, .15f, .16f}};
-    private static final float[][] PASTEL = {{.66f, .60f, .47f}, {.70f, .67f, .60f}, {.62f, .50f, .36f}, {.60f, .60f, .55f}, {.64f, .52f, .44f}, {.55f, .57f, .50f}};
-    private static final float[][] OCHRE = {{.66f, .52f, .35f}, {.68f, .60f, .47f}, {.60f, .41f, .28f}, {.70f, .66f, .57f}, {.62f, .46f, .36f}};
-    private static final float[][] WHITE = {{.72f, .70f, .65f}, {.66f, .62f, .54f}, {.70f, .65f, .55f}, {.60f, .57f, .51f}, {.67f, .57f, .46f}};
+    private static final float[][] PASTEL = {{.53f, .48f, .38f}, {.56f, .54f, .48f}, {.50f, .40f, .29f}, {.48f, .48f, .44f}, {.51f, .42f, .35f}, {.44f, .46f, .40f}};
+    private static final float[][] OCHRE = {{.53f, .42f, .28f}, {.54f, .48f, .38f}, {.48f, .33f, .22f}, {.56f, .53f, .46f}, {.50f, .37f, .29f}};
+    private static final float[][] WHITE = {{.59f, .57f, .53f}, {.54f, .51f, .44f}, {.57f, .53f, .45f}, {.49f, .47f, .42f}, {.55f, .47f, .38f}};
 
     private static final Region BRITISH = new Region(.9f, .75f, false, new float[] {.15f, .62f, .18f, .05f}, PASTEL, SLATE);
     private static final Region FRENCH = new Region(.85f, .8f, true, new float[] {.25f, .07f, .63f, .05f}, WHITE, ZINC);
@@ -191,6 +191,9 @@ final class Looks {
             return mapped;
         }
         if (roof == FLAT) {
+            if (chance(seed, 11) < (region.mansards ? .8f : region.pitched - .35f) && b.role() != Building.PART) { // from above, as if it had a slope that the outline is too odd for
+                return vary(region.roofs[(int) (chance(seed, 4) * region.roofs.length)], seed);
+            }
             float grey = .22f + .26f * chance(seed, 4);
             return new float[] {grey, grey * .98f, grey * .94f};
         }
@@ -204,7 +207,7 @@ final class Looks {
 
     /** @param frame null for an outline that has none */
     int roof(Building b, Frame frame, float height, int seed) {
-        if (frame == null || b.role() == Building.PART || b.base() > 0 || frame.full < .8f || frame.width < 1.8f || frame.width > 11 || height < 2.8f) {
+        if (frame == null || b.role() == Building.PART || b.base() > 0 || frame.full < (region.mansards && height > 11 ? .62f : .74f) || frame.width < 1.8f || frame.width > (region.mansards && height > 11 ? 20 : 13) || height < 2.8f) {
             return FLAT;
         }
         Integer mapped = b.roof() == null ? null : ROOFS.get(b.roof());
@@ -256,7 +259,13 @@ final class Looks {
         var out = new float[3];
         for (int i = 0; i < 3; i++) {
             float part = Integer.parseInt(hex.substring(1 + 2 * i, 3 + 2 * i), 16) / 255f;
-            out[i] = Math.clamp((float) Math.pow(part, 2.2), .02f, .75f); // paint is never as white as a screen
+            out[i] = Math.clamp((float) Math.pow(part, 2.2), .02f, .48f); // paint is never as white as a screen
+        }
+        float grey = .3f * out[0] + .59f * out[1] + .11f * out[2];
+        float strong = Math.max(out[0], Math.max(out[1], out[2])) - Math.min(out[0], Math.min(out[1], out[2]));
+        float keep = Math.min(1, .11f / Math.max(strong, .01f)); // nor as bright: people map "red" and mean bricks
+        for (int i = 0; i < 3; i++) {
+            out[i] = Math.max(grey + keep * (out[i] - grey), .02f);
         }
         return out;
     }
