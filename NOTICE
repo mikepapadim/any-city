@@ -7,6 +7,7 @@ Buildings: (c) OpenStreetMap contributors and others, by the Overture Maps Found
 (https://opendatacommons.org/licenses/odbl/1-0/). See https://docs.overturemaps.org/attribution/ for all sources.
 src/main/resources/first.parquet (buildings of Midtown, New York) is an extract of that database. It stays under the ODbL, and so do the files that the
 demo keeps in ~/.cache/any-city.
+src/main/resources/heights.safetensors (three neural networks) was trained by this project on building outlines, uses, floors and heights of that database.
 src/main/resources/places.tsv (names, positions and populations of cities) is an extract of Overture's divisions, also under the ODbL.
 
 Font

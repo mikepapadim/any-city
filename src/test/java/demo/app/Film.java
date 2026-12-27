@@ -37,7 +37,9 @@ final class Film {
             float[] w = all.get(i).walls();
             born[i] = grow ? 0.4f + (float) Math.hypot(w[0], w[1]) / 900 : -100;
         }
-        var known = Heights.simple(all);
+        System.setProperty("jitnn.backend", "tornado");
+        var guessers = args[0].equals("first") ? List.<Guesser>of() : Guesser.trained(); // as the demo does it
+        var known = guessers.isEmpty() ? Heights.simple(all) : Heights.learned(all, rows -> Guesser.together(guessers, rows));
         var plan = new City.Plan(all, known.heights(), known.sources(), born);
         var city = new City();
         city.show(plan);
