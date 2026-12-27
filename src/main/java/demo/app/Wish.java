@@ -2,6 +2,7 @@ package demo.app;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -32,20 +33,20 @@ final class Wish {
 
     // tag::wish[]
     private static final SystemMessage FORM = SystemMessage.from("""
-            Someone says which city they want to see, and when. Fill in this form, as JSON on one line, and write nothing else:
-            {"city":"","country":"","event":"","minutes":0,"clock":"","month":0,"season":"","view":""}
-            city: its usual English name, without the country; "" if no city is named. If a landmark is named, the city where it stands.
-            country: two letters such as GR, only if the sentence says which country or region; else "".
-            event: one of dawn, sunrise, morning, noon, afternoon, sunset, dusk, night, midnight; else "". Golden hour is sunset with minutes -45.
-            minutes: how long after the event, negative for before it; else 0.
-            clock: a time such as 17:30, only if the sentence has one; else "".
-            month: 1 to 12, only if a month or a date is named; else 0.
-            season: spring, summer, autumn or winter, only if named; else "".
-            view: high for from above, a plane or a bird; low for near the ground or the roofs; else "".
+            Someone says which city they want to see, and when. Answer with JSON on one line and nothing else. Leave out every field the sentence says nothing about.
+            city: its usual English name, without the country. If a landmark is named, the city where it stands.
+            country: two letters such as GR, if the sentence names a country, a state or a region.
+            event: one of dawn, sunrise, morning, noon, afternoon, sunset, dusk, night, midnight. Evening is sunset. Golden hour is sunset with minutes -45.
+            minutes: how long after the event; negative for before it.
+            clock: a time such as 17:30, only if the sentence has one.
+            month: 1 to 12, only if a month or a date is named.
+            season: spring, summer, autumn or winter, only if named.
+            view: high for from above, a plane or a bird; low for near the ground or the roofs; only if the sentence says from where to look.
+            Example: "Oslo from above in May, ten minutes after sunset" is {"city":"Oslo","event":"sunset","minutes":10,"month":5,"view":"high"}
             The sentence can be in any language.""");
 
     static Answer ask(ChatModel model, String sentence) {
-        String said = model.chat(FORM, UserMessage.from(sentence)).aiMessage().text();
+        String said = model.chat(UserMessage.from(sentence)).aiMessage().text(); // the model has read the form already
         return check(said, sentence);
     }
     // end::wish[]
@@ -54,8 +55,12 @@ final class Wish {
     private static final Set<String> NORTH = Set.of("spring", "summer", "autumn", "winter");
     private static final Map<String, Integer> SEASON = Map.of("spring", 110, "summer", 172, "autumn", 290, "winter", 355);
 
+    /** The model, which reads the form once and keeps what it made of it. */
     static ChatModel model(Path file) {
-        return JinferChatModel.builder().modelPath(file).contextCapacity(2048).temperature(0.0).maxOutputTokens(120).thinking(false).build();
+        // more threads than fast cores make it slower, and leave nothing for others
+        System.getProperties().putIfAbsent("jinfer.threads", "" + Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8));
+        var model = JinferChatModel.builder().modelPath(file).contextCapacity(2048).temperature(0.0).maxOutputTokens(120).thinking(false).build();
+        return model.withCachedPrompt(List.of(FORM), List.of());
     }
 
     /** Takes from the form what makes sense. */

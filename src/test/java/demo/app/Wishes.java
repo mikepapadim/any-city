@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 
-/** Asks the model 40 sentences whose answers were written down before: {@code Wishes <model file> [every how many]}. */
+/** Asks the model 40 sentences whose answers were written down before: {@code Wishes <model file> [every how many] [other list]}. */
 final class Wishes {
 
     public static void main(String[] args) throws Exception {
@@ -15,7 +15,7 @@ final class Wishes {
         int number = 0;
         double longest = 0;
         double sum = 0;
-        for (String line : Files.readAllLines(Path.of("src/test/resources/wishes.tsv"))) {
+        for (String line : Files.readAllLines(Path.of("src/test/resources", args.length > 2 ? args[2] : "wishes.tsv"))) {
             if (line.startsWith("#") || number++ % every != 0) {
                 continue;
             }
