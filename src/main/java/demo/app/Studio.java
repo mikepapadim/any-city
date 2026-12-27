@@ -82,7 +82,7 @@ public class Studio {
     private volatile long readBefore; // bytes, when this city was asked for
     private volatile News news = new News("", "", "", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", false, 0, 0);
     private final Queue<Question> questions = new ConcurrentLinkedQueue<>();
-    private volatile boolean guessing = true; // false when there is no network
+    private volatile boolean guessing = Studio.class.getResource("/heights.safetensors") != null; // it missed its limit, so it is not bundled, see docs/height-network.md
     private volatile int guessed; // by the network, the last time
     private volatile double guessMillis;
     private volatile long gpuMillis;
