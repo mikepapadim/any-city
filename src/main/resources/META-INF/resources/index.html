@@ -1,58 +1,202 @@
 <!doctype html>
 <html lang="en">
-<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Any City: name a city, and Java rebuilds it in light</title>
+<title>Any City</title>
 <link rel="icon" href="data:,">
 <style>
-:root { --bg: #0b0e15; --panel: #121824; --line: #232c3d; --text: #e8edf7; --dim: #97a3b9; --accent: #5cc8ff; }
-* { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 1100px; padding: 18px 28px; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
-h1 { margin: 0 0 12px; font-size: 28px; }
-main { display: flex; gap: 16px; }
-canvas { flex: 1; min-width: 0; max-width: 720px; aspect-ratio: 1; border-radius: 12px; cursor: crosshair; touch-action: none; }
-pre { flex: 1; min-width: 0; max-height: 720px; margin: 0; padding: 14px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
-button { margin: 12px 0; padding: 9px 14px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font: inherit; cursor: pointer; }
-#server { padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--dim); }
-#server b { color: var(--accent); }
-[hidden] { display: none; }
+@font-face { font-family: Figtree; src: url(figtree.woff2) format("woff2"); font-weight: 400 800; }
+:root { color-scheme: dark; --glass: #0e131cd4; --raised: #ffffff14; --text: #f4f6fa; --dim: #b3bdcd; --sun: #ffb454; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; overflow: hidden; background: #0a0d13; color: var(--text); font: 15px/1.45 Figtree, system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; cursor: grab; touch-action: none; }
+canvas:active { cursor: grabbing; }
+button, input { font: inherit; color: inherit; border: 0; background: var(--raised); border-radius: 10px; }
+button { cursor: pointer; padding: 8px 13px; font-weight: 600; } button:hover { background: #ffffff26; }
+button[aria-pressed=true] { background: var(--sun); color: #241400; }
+:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+.glass { position: fixed; background: var(--glass); backdrop-filter: blur(14px); border-radius: 18px; padding: 16px 18px; }
+#ask { top: 20px; left: 20px; width: min(390px, calc(100vw - 40px)); }
+h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+#ask p { margin: 4px 0 12px; color: var(--dim); }
+form { display: flex; gap: 8px; } #wish { flex: 1; padding: 11px 13px; font-size: 16px; } #go { background: var(--sun); color: #241400; font-weight: 800; }
+#hints { display: grid; margin-top: 6px; } #hints button { text-align: left; background: none; font-weight: 500; display: flex; justify-content: space-between; gap: 10px; } #hints button:hover, #hints button.on { background: var(--raised); } #hints span { color: var(--dim); white-space: nowrap; }
+#ideas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; } #ideas button { font-size: 14px; padding: 6px 11px; border-radius: 99px; }
+#facts { top: 20px; right: 20px; width: 300px; } #place { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
+#stage { color: var(--sun); min-height: 22px; font-weight: 600; } #stage.bad { color: #ff9b86; }
+dl { display: grid; grid-template-columns: auto auto; gap: 4px 12px; margin: 8px 0 0; font-variant-numeric: tabular-nums; } dt { color: var(--dim); } dd { margin: 0; text-align: right; font-weight: 600; }
+#share { display: flex; height: 8px; border-radius: 8px; overflow: hidden; gap: 2px; margin: 12px 0 6px; } #share i { background: #55a5ea; } #share i + i { background: #dcb23c; } #share i + i + i { background: #e2643f; }
+.key { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--dim); } .key b { font-weight: 600; color: var(--text); } .key::before { content: none; } .key i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+#time { bottom: 20px; left: 50%; translate: -50%; width: min(760px, calc(100vw - 40px)); display: grid; grid-template-columns: auto 1fr auto 1fr auto; gap: 8px 14px; align-items: center; }
+#time output { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 48px; } #day-out { min-width: 58px !important; }
+input[type=range] { appearance: none; height: 6px; border-radius: 6px; width: 100%; cursor: pointer; } input[type=range]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--sun); } input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--sun); }
+#hour { background: linear-gradient(90deg, #1c2748 18%, #e58a4e 27%, #9cc6ee 38% 62%, #e58a4e 76%, #1c2748 86%); }
+#tools { bottom: 20px; right: 20px; display: flex; gap: 8px; padding: 10px; }
+#credit { position: fixed; bottom: 6px; left: 20px; font-size: 12px; color: #ffffffb0; text-shadow: 0 0 4px #000; } #credit a { color: inherit; }
+#tag { position: fixed; pointer-events: none; padding: 8px 12px; border-radius: 12px; translate: -50% calc(-100% - 14px); } #tag b { display: block; font-size: 17px; } #tag span { color: var(--dim); }
+#code { inset: 20px 20px 90px auto; width: min(780px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: 10px; z-index: 2; background: #0e131cf5; } #code nav { display: flex; gap: 6px; flex-wrap: wrap; } #code pre { margin: 0; overflow: auto; flex: 1; font: 13px/1.5 ui-monospace, monospace; }
+#machine { font-size: 13px; color: var(--dim); margin-top: 10px; border-top: 1px solid #ffffff1c; padding-top: 9px; }
+@media (max-width: 1240px) { #tools { bottom: 96px; } }
+@media (max-width: 820px) { #facts { top: auto; bottom: 170px; right: 20px; width: auto; left: 20px; padding: 10px 14px; } #facts dl, #machine, .key { display: none; } #time { grid-template-columns: auto 1fr auto; } #ideas { display: none; } #credit { display: none; } }
 </style>
-</head>
-<body>
-<h1>Any City: name a city, and Java rebuilds it in light</h1>
-<main><canvas id="picture" width="512" height="512" aria-label="Water. Drag to touch it"></canvas><pre id="code" tabindex="0" hidden></pre></main>
-<button id="show" aria-pressed="false">Show the code</button>
-<div id="server" aria-live="polite"><b id="server-name">Connecting</b> <span id="server-facts"></span> <span id="speed"></span></div>
+<canvas id="picture" width="1280" height="720" tabindex="0" aria-label="The city. Drag to turn, wheel to come closer, right button or arrow keys to move, click a building to ask about it"></canvas>
+<section class="glass" id="ask">
+    <h1>Any City</h1>
+    <p>Name a city, and Java rebuilds it in light.</p>
+    <form id="form" autocomplete="off"><input id="wish" placeholder="Athens" aria-label="A city" maxlength="200"><button id="go">Go</button></form>
+    <div id="hints" hidden></div>
+    <div id="ideas"></div>
+</section>
+<section class="glass" id="facts" aria-live="polite">
+    <div id="place">&nbsp;</div>
+    <div id="stage"></div>
+    <dl><dt id="read-name">Read</dt><dd id="read"></dd><dt>Buildings</dt><dd id="count"></dd><dt>Highest mapped</dt><dd id="highest"></dd></dl>
+    <div id="share"><i></i><i></i><i></i></div>
+    <div class="key"><span><i style="background:#55a5ea"></i><b id="k0"></b> mapped</span><span><i style="background:#dcb23c"></i><b id="k1"></b> by floors</span><span><i style="background:#e2643f"></i><b id="k2"></b> guessed</span></div>
+    <div id="machine"></div>
+</section>
+<div class="glass" id="time">
+    <label for="hour" title="By the sun itself: it is highest at 12:00">Sun time</label><input type="range" id="hour" min="0" max="24" step="0.02" value="17.6"><output id="hour-out"></output>
+    <input type="range" id="day" min="1" max="365" value="172" aria-label="Day of the year"><output id="day-out"></output>
+</div>
+<div class="glass" id="tools"><button id="guesses" aria-pressed="false">What is guessed?</button><button id="show" aria-pressed="false">Show the code</button></div>
+<div id="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps Foundation</a></div>
+<div class="glass" id="tag" hidden></div>
+<section class="glass" id="code" hidden><nav></nav><pre tabindex="0"></pre></section>
 <script type="module">
-const $ = id => document.getElementById(id), canvas = $('picture'), pen = canvas.getContext('2d');
-let socket;
+const $ = id => document.getElementById(id), canvas = $('picture'), pen = canvas.getContext('2d', {alpha: false});
+const view = {x: 0, y: 0, distance: 1700, compass: 30, pitch: 24}, DRAWN = new Uint8Array(1), quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let socket, touched = quiet, looked = '', waiting = null, asked = null;
+const say = what => socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify(what));
+
 function connect() {
-  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/pond`);
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/city`);
   socket.binaryType = 'arraybuffer';
-  socket.onmessage = ({data}) => pen.putImageData(new ImageData(new Uint8ClampedArray(data), 512, 512), 0, 0);
-  socket.onclose = () => { $('server-name').textContent = 'Quarkus has stopped'; setTimeout(connect, 1500); };
+  socket.onopen = () => { looked = ''; sun(); say({guesses: $('guesses').ariaPressed === 'true'}); };
+  socket.onmessage = ({data}) => typeof data === 'string' ? hear(JSON.parse(data)) : waiting = data;
+  socket.onclose = () => { stage('The Java program has stopped', true); setTimeout(connect, 1500); };
 }
-connect();
-const touch = e => {
-  const r = canvas.getBoundingClientRect(), at = new Float32Array([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]);
-  if (e.buttons && socket.readyState === WebSocket.OPEN) socket.send(at);
+function stage(text, bad) { $('stage').textContent = text; $('stage').classList.toggle('bad', !!bad); }
+const number = n => n.toLocaleString('en'), size = b => b < 1e9 ? `${(b / 1e6).toFixed(1)} MB` : `${(b / 1e9).toFixed(0)} GB`;
+function hear(news) {
+  if ('found' in news) return tag(news.found);
+  $('place').textContent = news.place;
+  stage(news.problem || news.stage, news.problem);
+  $('read-name').textContent = news.cached ? 'Kept on this disk' : 'Read';
+  $('read').textContent = news.cached ? (news.bytes ? size(news.bytes) : 'part of the demo') : news.all ? `${size(news.bytes)} of ${size(news.all)}` : size(news.bytes);
+  $('count').textContent = number(news.buildings);
+  $('highest').textContent = news.highest ? `${Math.round(news.highest)} m` : 'none';
+  [news.mapped, news.floors, news.guessed].forEach((n, i) => { $('share').children[i].style.flex = n; $(`k${i}`).textContent = news.buildings ? `${n && n / news.buildings < .01 ? '<1' : Math.round(100 * n / news.buildings)}%` : ''; });
+  if (news.millis) speed = `${news.millis.toFixed(1)} ms a picture`;
+}
+let speed = '';
+function clock() {
+  const h = +$('hour').value, minutes = Math.round(h * 60) % 1440, date = new Date(Date.UTC(2027, 0, +$('day').value));
+  $('hour-out').textContent = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  $('day-out').textContent = date.toLocaleDateString('en', {day: 'numeric', month: 'short', timeZone: 'UTC'});
+}
+function sun() { clock(); say({sun: [+$('day').value, +$('hour').value]}); }
+$('hour').oninput = $('day').oninput = sun;
+
+// the view
+let last = performance.now();
+const keys = new Set();
+function frame(time) {
+  const step = Math.min((time - last) / 1000, .1); last = time;
+  if (!touched) view.compass += step * 2.2;
+  if (keys.size) {
+    const go = step * view.distance * .8, a = view.compass * Math.PI / 180, f = keys.has('ArrowUp') - keys.has('ArrowDown'), r = keys.has('ArrowRight') - keys.has('ArrowLeft');
+    move((Math.sin(a) * f + Math.cos(a) * r) * go, (Math.cos(a) * f - Math.sin(a) * r) * go);
+  }
+  const look = [view.x, view.y, view.distance, view.compass, view.pitch], text = look.join();
+  if (text !== looked && socket?.readyState === WebSocket.OPEN) { looked = text; say({look}); }
+  if (waiting) { pen.putImageData(new ImageData(new Uint8ClampedArray(waiting), 1280, 720), 0, 0); waiting = null; socket.readyState === WebSocket.OPEN && socket.send(DRAWN); }
+  requestAnimationFrame(frame);
+}
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+function move(x, y) { view.x = clamp(view.x + x, -2500, 2500); view.y = clamp(view.y + y, -2500, 2500); $('tag').hidden = true; }
+const fingers = new Map();
+let spread = 0, travelled = 0;
+canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, e); touched = true; travelled = 0; spread = 0; };
+canvas.onpointermove = e => {
+  const before = fingers.get(e.pointerId);
+  if (!before) return;
+  const dx = e.clientX - before.clientX, dy = e.clientY - before.clientY;
+  fingers.set(e.pointerId, e); travelled += Math.abs(dx) + Math.abs(dy);
+  if (travelled > 4) $('tag').hidden = true;
+  if (fingers.size === 2) {
+    const [a, b] = [...fingers.values()], now = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (spread) view.distance = clamp(view.distance * spread / now, 60, 6000);
+    spread = now;
+  }
+  if (e.buttons === 2 || e.shiftKey || fingers.size === 2) {
+    const a = view.compass * Math.PI / 180, s = view.distance / innerHeight * 1.1 / fingers.size, up = dy * s / Math.max(Math.sin(view.pitch * Math.PI / 180), .3);
+    move(-Math.cos(a) * dx * s + Math.sin(a) * up, Math.sin(a) * dx * s + Math.cos(a) * up);
+  } else { view.compass += dx * .22; view.pitch = clamp(view.pitch + dy * .16, 4, 88); }
 };
-canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); touch(e); };
-canvas.onpointermove = touch;
-setInterval(async () => {
+const spot = e => { // the picture covers the window, so a part of it is outside
+  const s = Math.max(innerWidth / 1280, innerHeight / 720);
+  return [((e.clientX - innerWidth / 2) / s + 640) / 1280, ((e.clientY - innerHeight / 2) / s + 360) / 720];
+};
+canvas.onpointerup = canvas.onpointercancel = e => { fingers.delete(e.pointerId); spread = 0; if (e.type === 'pointerup' && travelled <= 4 && e.button === 0) { asked = e; say({find: spot(e)}); } };
+canvas.oncontextmenu = e => e.preventDefault();
+canvas.addEventListener('wheel', e => { e.preventDefault(); touched = true; $('tag').hidden = true; view.distance = clamp(view.distance * Math.exp(e.deltaY * .0011), 60, 6000); }, {passive: false});
+canvas.onkeydown = e => { if (e.key.startsWith('Arrow')) { e.preventDefault(); touched = true; keys.add(e.key); } if (e.key === '+' || e.key === '-') { view.distance = clamp(view.distance * (e.key === '+' ? .9 : 1.1), 60, 6000); } };
+addEventListener('keyup', e => keys.delete(e.key)); addEventListener('blur', () => keys.clear());
+function tag(found) {
+  const t = $('tag'); t.hidden = !found || !asked;
+  if (t.hidden) return;
+  const b = document.createElement('b'), s = document.createElement('span');
+  b.textContent = `${found.height < 10 ? found.height.toFixed(1) : Math.round(found.height)} m, ${found.source}`;
+  s.textContent = [found.kind, found.floors ? `${found.floors} floors` : ''].filter(Boolean).join(', ') || 'building';
+  t.replaceChildren(b, s); t.style.left = `${clamp(asked.clientX, 110, innerWidth - 110)}px`; t.style.top = `${Math.max(asked.clientY, 90)}px`;
+}
+
+// another city
+async function go(place) {
+  hints([]); $('wish').value = place.name; $('tag').hidden = true;
+  Object.assign(view, {x: 0, y: 0, distance: 1900, pitch: 27}); touched = quiet;
+  await fetch('/api/go', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: place.name, lon: place.lon, lat: place.lat})});
+}
+let listed = [], chosen = -1, typing = 0;
+function hints(places) {
+  listed = places; chosen = -1; $('hints').hidden = !places.length;
+  $('hints').replaceChildren(...places.map(p => { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.textContent = p.name; s.textContent = `${p.country}, ${p.people >= 1e6 ? (p.people / 1e6).toFixed(1) + ' million' : number(Math.round(p.people / 1000)) + ',000'}`; b.append(s); b.onclick = () => go(p); return b; }));
+}
+const like = async text => (await fetch(`/api/places?like=${encodeURIComponent(text)}`)).json();
+$('wish').oninput = async () => { const mine = ++typing, found = await like($('wish').value); if (mine === typing) hints(found); };
+$('wish').onkeydown = e => {
+  if (e.key === 'Escape') hints([]);
+  if (!listed.length || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  e.preventDefault(); chosen = (chosen + (e.key === 'ArrowDown' ? 1 : listed.length - (chosen < 0 ? 0 : 1))) % listed.length;
+  [...$('hints').children].forEach((b, i) => b.classList.toggle('on', i === chosen));
+};
+$('form').onsubmit = async e => {
+  e.preventDefault(); typing++;
+  const place = listed[Math.max(chosen, 0)] ?? (await like($('wish').value))[0];
+  if (place) go(place); else stage(`There is no city called "${$('wish').value}" in the list`, true);
+};
+for (const [name, lon, lat] of [['Paris', 2.3484, 48.8566], ['Athens', 23.7275, 37.9755], ['Tokyo', 139.7639, 35.6769], ['Manchester', -2.2426, 53.4808], ['Barcelona', 2.1650, 41.3930], ['Chicago', -87.6290, 41.8820], ['Hong Kong', 114.1640, 22.2830]]) {
+  const b = document.createElement('button'); b.textContent = name; b.onclick = () => go({name, lon, lat}); $('ideas').append(b);
+}
+
+$('guesses').onclick = () => { const on = $('guesses').ariaPressed !== 'true'; $('guesses').ariaPressed = String(on); say({guesses: on}); };
+const PARTS = {read: 'Hardwood reads', march: 'A ray', light: 'The light', steady: 'Over time', plan: 'The plan'};
+for (const [part, name] of Object.entries(PARTS)) { const b = document.createElement('button'); b.textContent = name; b.dataset.part = part; b.onclick = () => code(part); $('code').querySelector('nav').append(b); }
+async function code(part) {
+  for (const b of $('code').querySelectorAll('nav button')) b.ariaPressed = String(b.dataset.part === part);
+  $('code').querySelector('pre').textContent = await (await fetch(`/api/code/${part}`)).text(); $('code').querySelector('pre').scrollTop = 0;
+}
+$('show').onclick = () => { const on = $('code').hidden; $('code').hidden = !on; $('show').ariaPressed = String(on); if (on) code('read'); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('code').hidden) $('show').click(); });
+async function machine() {
   try {
-    const [s, now] = await Promise.all(['server', 'status'].map(async p => (await fetch(`/api/${p}`)).json())), sec = ms => (ms / 1000).toFixed(2);
-    $('server-name').textContent = `Quarkus ${s.version} is running`;
-    $('server-facts').textContent = `Java ${s.java}, page after ${sec(s.startMillis)} s, ${s.gpuMillis ? `GPU after ${sec(s.gpuMillis)} s` : 'GPU starting'}, ${s.aotCache ? 'with' : 'without'} Leyden AOT cache.`;
-    $('speed').textContent = now.problem ? `It cannot run here: ${now.problem}` : now.millis ? `${now.millis.toFixed(1)} ms a frame on ${now.device}` : '';
+    const [s, now] = await Promise.all(['server', 'status'].map(async p => (await fetch(`/api/${p}`)).json()));
+    if (now.problem) stage(`It cannot run here: ${now.problem}`, true);
+    $('machine').textContent = `${now.device || 'GPU starting'}${speed ? `, ${speed}` : ''}. Java ${s.java}, Quarkus ${s.version}: page after ${(s.startMillis / 1000).toFixed(2)} s${s.gpuMillis ? `, first picture after ${(s.gpuMillis / 1000).toFixed(2)} s` : ''}${s.aotCache ? ', with a Leyden AOT cache' : ''}.`;
   } catch { /* the socket tells when the server is gone */ }
-}, 1000);
-$('show').onclick = async () => {
-  const on = $('code').hidden;
-  if (on) $('code').textContent = await (await fetch('/api/code')).text();
-  $('code').hidden = !on; $('show').ariaPressed = String(on);
-};
+}
+setInterval(machine, 1500); machine(); clock(); connect(); requestAnimationFrame(frame);
 </script>
-</body>
 </html>

@@ -24,8 +24,10 @@ final class Rays {
     static final int GUESSES = 28; // 1 shows which heights are guessed
     static final int TOP = 29; // of the highest building
     static final int KEEP = 30; // how many frames of light to remember
-    static final int RISE = 31; // how far the buildings have grown, 0 to 1
-    static final int VIEW = 32;
+    static final int NOW = 31; // seconds, for buildings that grow
+    static final int JITTER = 32; // 1 to look at another spot of the dot each time, when the eye stands still
+    static final int STILL = 33; // how many pictures it has stood still
+    static final int VIEW = 34;
 
     // what a dot shows
     static final int T = 0;
@@ -54,7 +56,6 @@ final class Rays {
      */
     static float march(FloatArray walls, IntArray owners, FloatArray blocks, IntArray first, IntArray cells, IntArray lists, FloatArray tops, FloatArray view, FloatArray hit, int at,
             float ox, float oy, float oz, float dx, float dy, float dz, boolean any) {
-        float rise = view.get(RISE);
         float best = dz < -1e-6f ? -oz / dz : FAR; // the ground
         int block = -1;
         int wall = -1;
@@ -67,7 +68,7 @@ final class Rays {
         float by = (City.EDGE - oy) / dy;
         float t = TornadoMath.max(TornadoMath.max(TornadoMath.min(ax, bx), TornadoMath.min(ay, by)), 0);
         float end = TornadoMath.min(TornadoMath.max(ax, bx), TornadoMath.max(ay, by));
-        float highest = view.get(TOP) * rise;
+        float highest = view.get(TOP);
         if (dz < -1e-6f) {
             t = TornadoMath.max(t, (highest - oz) / dz);
         } else if (dz > 1e-6f) {
@@ -89,7 +90,7 @@ final class Rays {
             float out = TornadoMath.min(TornadoMath.min(nextX, nextY), end);
             int cell = cy * City.CELLS + cx;
             float lowest = oz + dz * (dz < 0 ? out : t);
-            if (lowest <= tops.get(cell) * rise) {
+            if (lowest <= tops.get(cell)) {
                 int middle = cells.get(2 * cell + 1);
                 int last = cells.get(2 * cell + 2);
                 for (int i = cells.get(2 * cell); i < middle; i++) {
@@ -104,7 +105,8 @@ final class Rays {
                     if (turn != 0 && far > 0.01f && far < best && along >= 0 && along <= 1) {
                         int its = City.BLOCK * owners.get(w);
                         float z = oz + dz * far;
-                        if (z >= blocks.get(its) * rise && z <= blocks.get(its + 1) * rise) {
+                        float grown = grown(blocks, view, its);
+                        if (z >= blocks.get(its) * grown && z <= blocks.get(its + 1) * grown) {
                             best = far;
                             block = owners.get(w);
                             wall = w;
@@ -115,7 +117,7 @@ final class Rays {
                     for (int i = middle; i < last; i++) {
                         int entry = lists.get(i);
                         int b = entry < 0 ? -1 - entry : entry;
-                        float far = (blocks.get(City.BLOCK * b + 1) * rise - oz) / dz;
+                        float far = (blocks.get(City.BLOCK * b + 1) * grown(blocks, view, City.BLOCK * b) - oz) / dz;
                         if (far > 0.01f && far < best && far >= t - 0.01f && far <= out + 0.01f) {
                             boolean in = entry < 0;
                             if (!in) {
@@ -179,6 +181,24 @@ final class Rays {
     }
     // end::march[]
 
+    /** The block at a spot of the picture, or -1. The same ray as in the kernel, but run by the CPU. */
+    static int find(City city, FloatArray view, float across, float down) {
+        float right = (across * 2 - 1) * view.get(LENS);
+        float over = (1 - down * 2) * view.get(LENS) * Eye.HEIGHT / Eye.WIDTH;
+        float dx = view.get(AHEAD) + right * view.get(RIGHT) + over * view.get(UP);
+        float dy = view.get(AHEAD + 1) + right * view.get(RIGHT + 1) + over * view.get(UP + 1);
+        float dz = view.get(AHEAD + 2) + right * view.get(RIGHT + 2) + over * view.get(UP + 2);
+        var hit = new FloatArray(HIT);
+        march(city.walls, city.owners, city.blocks, city.first, city.cells, city.lists, city.tops, view, hit, 0, view.get(X), view.get(X + 1), view.get(X + 2), dx, dy, dz, false);
+        return (int) hit.get(BLOCK);
+    }
+
+    /** New buildings rise out of the ground: how much of this one there is, 0 to 1. */
+    static float grown(FloatArray blocks, FloatArray view, int its) {
+        float part = TornadoMath.clamp((view.get(NOW) - blocks.get(its + 6)) * 0.8f, 0, 1);
+        return part * part * (3 - 2 * part);
+    }
+
     /** A number between 0 and 1 that looks random. */
     static float chance(int seed) {
         int x = seed * 0x2c1b3c6d + 0x5bd1e995;
@@ -204,8 +224,9 @@ final class Rays {
             FloatArray fallen, int width, int height) {
         int dot = context.globalIdy * width + context.globalIdx;
         int at = HIT * dot;
-        float across = ((context.globalIdx + 0.5f) / width * 2 - 1) * view.get(LENS);
-        float over = (1 - (context.globalIdy + 0.5f) / height * 2) * view.get(LENS) * height / width;
+        int seed = dot * 7 + (int) view.get(FRAME) * 0x3ade68b1;
+        float across = ((context.globalIdx + 0.5f + view.get(JITTER) * (chance(seed + 5) - 0.5f)) / width * 2 - 1) * view.get(LENS);
+        float over = (1 - (context.globalIdy + 0.5f + view.get(JITTER) * (chance(seed + 6) - 0.5f)) / height * 2) * view.get(LENS) * height / width;
         float dx = view.get(AHEAD) + across * view.get(RIGHT) + over * view.get(UP);
         float dy = view.get(AHEAD + 1) + across * view.get(RIGHT + 1) + over * view.get(UP + 1);
         float dz = view.get(AHEAD + 2) + across * view.get(RIGHT + 2) + over * view.get(UP + 2);
@@ -229,7 +250,6 @@ final class Rays {
         float y = view.get(X + 1) + dy * t + ny * 0.03f;
         float z = view.get(X + 2) + dz * t + nz * 0.03f;
         surface(blocks, view, hit, at, x, y, z, t);
-        int seed = dot * 7 + (int) view.get(FRAME) * 0x3ade68b1;
 
         // the sun is a disc, so shadows are soft at the end
         float sx = view.get(SUN) + (chance(seed) - 0.5f) * 0.012f;
@@ -276,9 +296,9 @@ final class Rays {
     /** Colour of the spot, and what shines there by itself: windows, once it is dark. */
     static void surface(FloatArray blocks, FloatArray view, FloatArray hit, int at, float x, float y, float z, float t) {
         int block = (int) hit.get(at + BLOCK);
-        float r = 0.33f;
-        float g = 0.34f;
-        float b = 0.33f;
+        float r = 0.15f;
+        float g = 0.155f;
+        float b = 0.16f;
         float lit = 0;
         if (block >= 0) {
             int its = City.BLOCK * block;
@@ -287,9 +307,10 @@ final class Rays {
             b = blocks.get(its + 4);
             float source = blocks.get(its + 5);
             if (hit.get(at + NZ) > 0.5f) {
-                r *= 0.82f;
-                g *= 0.80f;
-                b *= 0.80f;
+                float grey = 0.30f + 0.12f * chance(block * 31 + 7); // roofs are more alike than walls
+                r = 0.35f * r + 0.65f * grey;
+                g = 0.35f * g + 0.62f * grey;
+                b = 0.35f * b + 0.62f * grey;
             } else {
                 float along = hit.get(at + ALONG) / 3.1f;
                 float level = z / 3.2f;
@@ -298,13 +319,14 @@ final class Rays {
                 float u = along - column;
                 float v = level - floor;
                 float near = TornadoMath.clamp(1.6f - t / 900, 0, 1); // far away, a window is smaller than a dot
-                boolean window = u > 0.25f && u < 0.75f && v > 0.3f && v < 0.8f && z < blocks.get(its + 1) * view.get(RISE) - 0.6f;
+                boolean window = u > 0.25f && u < 0.75f && v > 0.3f && v < 0.8f && z < blocks.get(its + 1) * grown(blocks, view, its) - 0.6f;
                 float glass = near * (window ? 0.62f : 0) + (1 - near) * 0.155f;
                 r *= 1 - glass;
                 g *= 1 - glass * 0.92f;
                 b *= 1 - glass * 0.80f;
                 boolean home = chance(block * 7919 + floor * 104729 + column * 1299709) < 0.34f;
-                lit = view.get(NIGHT) * (near * (window && home ? 1 : 0) + (1 - near) * 0.085f);
+                float some = chance(block * 7919 + (floor >> 1) * 7307 + (column >> 2) * 15731); // far away, a few windows together
+                lit = view.get(NIGHT) * (near * (window && home ? 1 : 0) + (1 - near) * (some < 0.18f ? 0.42f : some < 0.5f ? 0.05f : 0.004f));
             }
             if (view.get(GUESSES) > 0.5f) {
                 float grey = (r + g + b) / 3;
@@ -316,8 +338,8 @@ final class Rays {
         hit.set(at + COLOUR, r);
         hit.set(at + COLOUR + 1, g);
         hit.set(at + COLOUR + 2, b);
-        hit.set(at + GLOW, 0.95f * lit);
-        hit.set(at + GLOW + 1, 0.62f * lit);
-        hit.set(at + GLOW + 2, 0.27f * lit);
+        hit.set(at + GLOW, 1.05f * lit);
+        hit.set(at + GLOW + 1, 0.64f * lit);
+        hit.set(at + GLOW + 2, 0.25f * lit);
     }
 }

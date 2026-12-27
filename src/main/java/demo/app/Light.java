@@ -114,18 +114,21 @@ final class Light {
     }
 
     /** Light on a surface of some colour, seen through the air, as the numbers of a screen. */
-    static void print(KernelContext context, FloatArray view, FloatArray hit, FloatArray light, IntArray picture) {
+    static void print(KernelContext context, FloatArray view, FloatArray hit, FloatArray light, FloatArray settled, IntArray picture) {
         int dot = context.globalIdx;
         int its = Rays.HIT * dot;
         float t = hit.get(its);
-        float haze = t >= Rays.FAR ? 0 : 1 - TornadoMath.exp(-t / 9000);
+        float haze = t >= Rays.FAR ? 0 : 1 - TornadoMath.exp(-t / 14000 - (hit.get(its + Rays.BLOCK) < 0 ? TornadoMath.max(t - 3200, 0) / 1800 : 0));
         float exposure = view.get(Rays.EXPOSURE);
+        float fresh = 1 / (view.get(Rays.STILL) + 1); // while nothing moves, pictures are averaged, and edges become smooth
         int colour = 0xff000000;
         for (int i = 0; i < 3; i++) {
             float v = hit.get(its + Rays.COLOUR + i) * light.get(4 * dot + i) + hit.get(its + Rays.GLOW + i);
             v = (v * (1 - haze) + view.get(Rays.HORIZON + i) * haze) * exposure;
             v = v * (2.51f * v + 0.03f) / (v * (2.43f * v + 0.59f) + 0.14f); // the curve of film
             v = TornadoMath.sqrt(TornadoMath.clamp(v, 0, 1));
+            v = fresh * v + (1 - fresh) * settled.get(3 * dot + i);
+            settled.set(3 * dot + i, v);
             colour |= (int) (255 * v + 0.5f) << (8 * i);
         }
         picture.set(dot, colour);

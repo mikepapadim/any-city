@@ -4,12 +4,32 @@ package demo.app;
 final class Sun {
 
     private static final float[][] STEPS = { // height in degrees; sunlight; zenith; horizon; exposure; windows
-            {-12, 0, 0, 0, .006f, .010f, .028f, .020f, .024f, .045f, 1.9f, 1},
-            {-5, 0, 0, 0, .030f, .048f, .110f, .200f, .110f, .100f, 1.7f, 1},
-            {0, .55f, .20f, .06f, .090f, .130f, .240f, .620f, .330f, .200f, 1.25f, .55f},
-            {6, 2.6f, 1.45f, .62f, .150f, .230f, .400f, .680f, .520f, .400f, .95f, .05f},
-            {20, 3.6f, 2.95f, 2.05f, .170f, .300f, .560f, .560f, .640f, .740f, .80f, 0},
-            {60, 4.0f, 3.65f, 3.10f, .160f, .310f, .640f, .500f, .640f, .820f, .72f, 0}};
+            {-14, 0, 0, 0, .006f, .010f, .026f, .014f, .020f, .042f, 1.5f, 1},
+            {-6, 0, 0, 0, .020f, .036f, .090f, .110f, .075f, .095f, 1.5f, 1},
+            {-1, .10f, .03f, .01f, .055f, .080f, .170f, .520f, .230f, .140f, 1.3f, .7f},
+            {5, 3.4f, 1.75f, .70f, .120f, .200f, .380f, .720f, .500f, .350f, .95f, .08f},
+            {18, 4.6f, 3.65f, 2.45f, .130f, .260f, .540f, .520f, .620f, .740f, .78f, 0},
+            {60, 5.0f, 4.55f, 3.85f, .110f, .260f, .600f, .420f, .600f, .820f, .66f, 0}};
+
+    /** @param height above the horizon, compass from north over east, both in degrees */
+    record Place(float height, float compass) {
+    }
+
+    /**
+     * Where the sun is.
+     *
+     * @param hour
+     *     by the sun itself: at 12 it is highest
+     */
+    static Place at(double lat, int day, double hour) {
+        double tilt = Math.asin(0.39779 * Math.cos(Math.toRadians(0.98565 * (day + 10) + 1.914 * Math.sin(Math.toRadians(0.98565 * (day - 2))))) * -1);
+        double turn = Math.toRadians(15 * (hour - 12));
+        double here = Math.toRadians(lat);
+        double up = Math.asin(Math.sin(here) * Math.sin(tilt) + Math.cos(here) * Math.cos(tilt) * Math.cos(turn));
+        double east = -Math.cos(tilt) * Math.sin(turn);
+        double north = Math.cos(here) * Math.sin(tilt) - Math.sin(here) * Math.cos(tilt) * Math.cos(turn);
+        return new Place((float) Math.toDegrees(up), (float) ((Math.toDegrees(Math.atan2(east, north)) + 360) % 360));
+    }
 
     private Sun() {
     }

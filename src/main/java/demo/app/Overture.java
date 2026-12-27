@@ -42,8 +42,13 @@ final class Overture {
     record Part(String address, double[] box) {
     }
 
-    /** @param bytes of all files together */
-    record Release(String name, List<Part> parts, long bytes) {
+    /**
+     * @param towers
+     *     the file with the parts of buildings
+     * @param bytes
+     *     of all files together
+     */
+    record Release(String name, List<Part> parts, String towers, long bytes) {
     }
 
     /** @param broken shapes that could not be read */
@@ -62,21 +67,26 @@ final class Overture {
             if (!name.matches("[0-9.-]+")) {
                 throw new IOException("Overture names no latest release");
             }
-            var listing = new FutureTask<>(() -> text(STORE + "?list-type=2&prefix=release/" + name + "/theme=buildings/type=building/"));
+            var listing = new FutureTask<>(() -> text(STORE + "?list-type=2&prefix=release/" + name + "/theme=buildings/type=building"));
             Thread.ofVirtual().start(listing);
             JsonNode boxes = json.readTree(text(INDEX + name + "/buildings/building/collection.json")).path("extent").path("spatial").path("bbox");
             var files = FILE.matcher(result(listing));
             var parts = new ArrayList<Part>();
             long bytes = 0;
+            String towers = null;
             while (files.find()) {
+                bytes += Long.parseLong(files.group(2));
+                if (files.group(1).contains("/type=building_part/")) {
+                    towers = STORE + files.group(1);
+                    continue;
+                }
                 var box = boxes.path(parts.size() + 1); // the first is that of all together
                 parts.add(new Part(STORE + files.group(1), new double[] {box.path(0).asDouble(), box.path(1).asDouble(), box.path(2).asDouble(), box.path(3).asDouble()}));
-                bytes += Long.parseLong(files.group(2));
             }
             if (parts.isEmpty() || parts.size() != boxes.size() - 1) {
                 throw new IOException("Overture's index names " + (boxes.size() - 1) + " files, and there are " + parts.size());
             }
-            release = new Release(name, parts, bytes);
+            release = new Release(name, parts, towers, bytes);
         }
         return release;
     }
@@ -113,29 +123,43 @@ final class Overture {
         double up = Math.toDegrees(HALF / 6_371_008.8);
         double aside = up / Math.cos(Math.toRadians(lat));
         double[] here = {lon - aside, lat - up, lon + aside, lat + up};
-        var files = release().parts().stream().filter(part -> meet(part.box(), here)).toList();
+        var files = new ArrayList<Callable<Void>>();
         int[] count = new int[2];
-        for (Part part : files) {
-            try (var file = ParquetFileReader.open(new Remote(part.address(), arrived), hardwood)) {
-                var jobs = new ArrayList<Callable<Void>>();
-                for (RowGroup group : file.getFileMetaData().rowGroups()) {
-                    if (meet(box(group), here)) {
-                        jobs.add(() -> {
-                            read(file, group, here, new Shapes(lon, lat), arrivals, count);
-                            return null;
-                        });
-                    }
-                }
-                together(jobs);
+        for (Part part : release().parts()) {
+            if (meet(part.box(), here)) {
+                files.add(() -> open(part.address(), true, lon, lat, here, arrivals, count));
             }
         }
+        if (release().towers() != null) {
+            files.add(() -> open(release().towers(), false, lon, lat, here, arrivals, count));
+        }
+        together(files);
         return new Tally(files.size(), count[0], count[1], arrived.sum() - before);
     }
 
-    private static void read(ParquetFileReader file, RowGroup group, double[] here, Shapes shapes, Consumer<List<Building>> arrivals, int[] tally) throws IOException {
+    /** Reads the row groups of a file that lie here, side by side. */
+    private Void open(String address, boolean whole, double lon, double lat, double[] here, Consumer<List<Building>> arrivals, int[] count) throws IOException {
+        try (var file = ParquetFileReader.open(new Remote(address, arrived), hardwood)) {
+            var jobs = new ArrayList<Callable<Void>>();
+            for (RowGroup group : file.getFileMetaData().rowGroups()) {
+                if (meet(box(group), here)) {
+                    jobs.add(() -> {
+                        read(file, group, whole, here, new Shapes(lon, lat), arrivals, count);
+                        return null;
+                    });
+                }
+            }
+            together(jobs);
+        }
+        return null;
+    }
+
+    private static void read(ParquetFileReader file, RowGroup group, boolean whole, double[] here, Shapes shapes, Consumer<List<Building>> arrivals, int[] tally) throws IOException {
         long start = group.columns().stream().mapToLong(column -> start(column.metaData())).min().orElseThrow();
         long size = group.columns().stream().mapToLong(column -> column.metaData().totalCompressedSize()).sum();
-        try (var reader = file.buildColumnReaders(ColumnProjection.columns("geometry", "height", "min_height", "num_floors", "subtype", "class"))
+        var columns = whole ? ColumnProjection.columns("geometry", "height", "min_height", "num_floors", "has_parts", "subtype", "class")
+                : ColumnProjection.columns("geometry", "height", "min_height", "num_floors");
+        try (var reader = file.buildColumnReaders(columns)
                 .filter(RowGroupPredicate.byteRange(start, start + size))
                 .filter(FilterPredicate.and(
                         FilterPredicate.gt("bbox.xmax", here[0]), FilterPredicate.gt("bbox.ymax", here[1]),
@@ -147,13 +171,14 @@ final class Overture {
                 var height = reader.getColumnReader("height");
                 var base = reader.getColumnReader("min_height");
                 var floors = reader.getColumnReader("num_floors");
-                String[] kind = reader.getColumnReader("subtype").getStrings();
-                String[] use = reader.getColumnReader("class").getStrings();
+                String[] kind = whole ? reader.getColumnReader("subtype").getStrings() : new String[count];
+                String[] use = whole ? reader.getColumnReader("class").getStrings() : new String[count];
+                var parts = whole ? reader.getColumnReader("has_parts") : null;
                 var batch = new ArrayList<Building>(count);
                 for (int i = 0; i < count; i++) {
                     float[] walls = shapes.walls(outlines.buffer(i), outlines.start(i), outlines.end(i));
                     if (walls != null) {
-                        batch.add(new Building(walls, real(height, i, Float.NaN), real(base, i, 0), whole(floors, i), kind[i], use[i]));
+                        batch.add(new Building(walls, real(height, i, Float.NaN), real(base, i, 0), whole(floors, i), kind[i], use[i], role(parts, i)));
                     }
                 }
                 synchronized (tally) {
@@ -219,6 +244,10 @@ final class Overture {
     private static float real(ColumnReader column, int i, float otherwise) {
         Validity known = column.getLeafValidity();
         return known.isNull(i) ? otherwise : (float) column.getDoubles()[i];
+    }
+
+    private static int role(ColumnReader parts, int i) {
+        return parts == null ? Building.PART : parts.getLeafValidity().isNotNull(i) && parts.getBooleans()[i] ? Building.OUTLINE : Building.WHOLE;
     }
 
     private static int whole(ColumnReader column, int i) {

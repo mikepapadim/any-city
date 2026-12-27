@@ -31,6 +31,7 @@ final class Eye implements AutoCloseable {
         var depth = new FloatArray(DOTS);
         var a = new FloatArray(4 * DOTS);
         var b = new FloatArray(4 * DOTS);
+        var settled = new FloatArray(3 * DOTS);
         // tag::plan[]
         var load = new TaskGraph("load")
                 .transferToDevice(DataTransferMode.EVERY_EXECUTION, city.walls, city.owners, city.blocks, city.first, city.cells, city.lists, city.tops)
@@ -38,7 +39,7 @@ final class Eye implements AutoCloseable {
                 .persistOnDevice(city.walls, city.owners, city.blocks, city.first, city.cells, city.lists, city.tops);
         var look = new TaskGraph("look")
                 .consumeFromDevice("load", city.walls, city.owners, city.blocks, city.first, city.cells, city.lists, city.tops)
-                .transferToDevice(DataTransferMode.FIRST_EXECUTION, hit, fallen, past, depth, a, b)
+                .transferToDevice(DataTransferMode.FIRST_EXECUTION, hit, fallen, past, depth, a, b, settled)
                 .transferToDevice(DataTransferMode.EVERY_EXECUTION, view, before)
                 .task("light", Rays::light, context, city.walls, city.owners, city.blocks, city.first, city.cells, city.lists, city.tops, view, hit, fallen, WIDTH, HEIGHT)
                 .task("steady", Light::steady, context, view, before, hit, fallen, past, depth, a, WIDTH, HEIGHT)
@@ -46,7 +47,7 @@ final class Eye implements AutoCloseable {
                 .task("smooth1", Light::smooth, context, hit, a, b, 1, WIDTH, HEIGHT)
                 .task("smooth2", Light::smooth, context, hit, b, a, 2, WIDTH, HEIGHT)
                 .task("smooth3", Light::smooth, context, hit, a, b, 4, WIDTH, HEIGHT)
-                .task("print", Light::print, context, view, hit, b, picture)
+                .task("print", Light::print, context, view, hit, b, settled, picture)
                 .transferToHost(DataTransferMode.EVERY_EXECUTION, picture)
                 .transferToHost(DataTransferMode.UNDER_DEMAND, hit);
         // end::plan[]
@@ -86,7 +87,7 @@ final class Eye implements AutoCloseable {
     }
 
     /** Where the eye is, and where it looks. */
-    void stand(float x, float y, float z, float toX, float toY, float toZ, float lens) {
+    static void stand(FloatArray view, float x, float y, float z, float toX, float toY, float toZ, float lens) {
         float ax = toX - x;
         float ay = toY - y;
         float az = toZ - z;
@@ -97,17 +98,21 @@ final class Eye implements AutoCloseable {
         float flat = (float) Math.sqrt(ax * ax + ay * ay);
         float rx = ay / flat;
         float ry = -ax / flat;
-        set(Rays.X, x, y, z);
-        set(Rays.AHEAD, ax, ay, az);
-        set(Rays.RIGHT, rx, ry, 0);
-        set(Rays.UP, ry * az, -rx * az, rx * ay - ry * ax);
+        set(view, Rays.X, x, y, z);
+        set(view, Rays.AHEAD, ax, ay, az);
+        set(view, Rays.RIGHT, rx, ry, 0);
+        set(view, Rays.UP, ry * az, -rx * az, rx * ay - ry * ax);
         view.set(Rays.LENS, lens);
     }
 
-    void set(int at, float a, float b, float c) {
+    private static void set(FloatArray view, int at, float a, float b, float c) {
         view.set(at, a);
         view.set(at + 1, b);
         view.set(at + 2, c);
+    }
+
+    void set(int at, float a, float b, float c) {
+        set(view, at, a, b, c);
     }
 
     String device() {

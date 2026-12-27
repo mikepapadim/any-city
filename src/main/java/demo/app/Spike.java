@@ -47,27 +47,30 @@ final class Spike {
                 heights[i] = sources[i] == City.MAPPED ? b.height() : sources[i] == City.FLOORS ? b.floors() * 3.2f : 9;
             }
             start = System.nanoTime();
-            city.build(all, heights, sources);
-            System.out.printf("  built in %.2f s, %d blocks, %d left out, top %.0f m%n", (System.nanoTime() - start) / 1e9, city.blockCount, city.left, city.top);
+            var plan = new City.Plan(all, heights, sources, new float[heights.length]);
+            System.out.printf("  built in %.2f s, %d blocks, %d left out, top %.0f m%n", (System.nanoTime() - start) / 1e9, plan.blockCount, plan.left, plan.top);
+            city.show(plan);
             if (eye == null) {
-                TornadoRuntimeProvider.setProperty(RuntimeFlags.DEVICE_MEMORY, 1L << 30);
+                TornadoRuntimeProvider.setProperty(RuntimeFlags.DEVICE_MEMORY, 1200L << 20);
                 eye = new Eye(city);
             }
             start = System.nanoTime();
             eye.load();
             System.out.printf("  on the GPU in %.2f s%n", (System.nanoTime() - start) / 1e9);
-            eye.view.set(Rays.TOP, city.top);
-            eye.view.set(Rays.RISE, 1);
+            eye.view.set(Rays.TOP, plan.top);
+            eye.view.set(Rays.NOW, 100);
+            eye.view.set(Rays.JITTER, 1);
             eye.view.set(Rays.KEEP, 128);
             int shot = 0;
             for (float[] light : new float[][] {{14, 250}, {50, 180}, {-6, 290}}) {
                 Sun.shine(eye, light[0], light[1]);
-                eye.stand(-900, -1500, 620, 0, 0, 60, 0.75f);
+                Eye.stand(eye.view, -900, -1500, 620, 0, 0, 60, 0.75f);
                 int frames = 90;
                 var times = new double[frames];
                 for (int i = 0; i < frames; i++) {
                     eye.view.set(Rays.FRAME, i);
                     eye.view.set(Rays.KEEP, i == 0 ? 0 : 128);
+                    eye.view.set(Rays.STILL, Math.max(0, i - 12));
                     start = System.nanoTime();
                     eye.look();
                     times[i] = (System.nanoTime() - start) / 1e6;
