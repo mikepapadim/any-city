@@ -12,7 +12,23 @@ final class Heights {
     private static final List<String> USES = List.of("house", "detached", "semidetached_house", "terrace", "apartments", "residential", "garage", "garages", "shed", "roof", "commercial", "retail", "office",
             "industrial", "warehouse", "school", "university", "church", "hotel", "hospital", "public", "civic");
     private static final List<String> KINDS = List.of("residential", "commercial", "outbuilding", "education", "industrial", "religious", "civic", "medical", "transportation", "service", "entertainment");
-    static final int FEATURES = 22 + 3 * KNOWN + USES.size() + KINDS.size();
+    private static final int FIRST = 29;
+    static final int FEATURES = FIRST + 4 * KNOWN + USES.size() + KINDS.size();
+
+    /** For the training: the same buildings in a city where everything is higher or lower by a factor, given as its logarithm. */
+    static void stretch(float[] rows, int at, float by) {
+        if (rows[at + 1] == 0) {
+            rows[at] += by;
+        }
+        for (int i : new int[] {2, 3, 4, 22, 25, 28}) {
+            rows[at + i] += by;
+        }
+        for (int i = 0; i < KNOWN; i++) {
+            if (rows[at + FIRST + 4 * i + 1] > 0) {
+                rows[at + FIRST + 4 * i] += by;
+            }
+        }
+    }
 
     /** @param sources one of {@link City#MAPPED}, {@link City#FLOORS}, {@link City#GUESSED} */
     record Known(float[] heights, byte[] sources) {
@@ -54,7 +70,7 @@ final class Heights {
         for (int i = 0; i < heights.length; i++) {
             var b = all.get(i);
             if (b.role() != Building.PART && !Float.isNaN(heights[i])) {
-                near.add(b.walls()[0], b.walls()[1], heights[i]);
+                near.add(b.walls()[0], b.walls()[1], heights[i], log(Shapes.area(b.walls())));
             }
         }
         return near;
@@ -86,6 +102,7 @@ final class Heights {
         Arrays.sort(logs, 0, logCount);
         float middle = logCount == 0 ? log(9) : logs[logCount / 2];
         float high = logCount == 0 ? log(20) : logs[logCount * 9 / 10];
+        float[] bySize = bySize(all, known, areas, middle);
         var out = new float[which.length * FEATURES];
         for (int n = 0; n < which.length; n++) {
             var b = all.get(which[n]);
@@ -144,23 +161,61 @@ final class Heights {
             out[at + 19] = (float) Math.hypot(w[0], w[1]) / 2000 - 0.7f;
             out[at + 20] = b.floors() > 0 ? log(b.floors()) - 1 : 0;
             out[at + 21] = b.use() == null ? 1 : 0;
-            float[] nearest = near.nearest(w[0], w[1], KNOWN, 0);
+            float[] nearest = near.nearest(w[0], w[1], 32, 0);
+            float size = log(area);
+            for (int kind = 0; kind < 2; kind++) { // the mean of those near, and of those near and as large
+                float weights = 0;
+                float mean = 0;
+                float squares = 0;
+                for (int i = 0; i < nearest.length; i += 3) {
+                    float weight = (float) Math.exp(-nearest[i] / (kind == 0 ? 60 : 200) - (kind == 0 ? 0.5f : 2.5f) * Math.abs(nearest[i + 2] - size));
+                    float height = log(nearest[i + 1]);
+                    weights += weight;
+                    mean += weight * height;
+                    squares += weight * height * height;
+                }
+                weights += 1e-6f;
+                mean /= weights;
+                out[at + 22 + 3 * kind] = nearest.length == 0 ? 0 : mean - 2.3f;
+                out[at + 23 + 3 * kind] = (float) Math.log(weights + 0.01f) / 3;
+                out[at + 24 + 3 * kind] = nearest.length == 0 ? 0.5f : (float) Math.sqrt(Math.max(squares / weights - mean * mean, 0));
+            }
+            out[at + 28] = bySize[Math.clamp((int) (size * 1.5f), 0, bySize.length - 1)] - 2.3f;
             for (int i = 0; i < KNOWN; i++) {
-                boolean there = 2 * i < nearest.length;
-                out[at + 22 + 3 * i] = there ? log(nearest[2 * i + 1]) - 2.3f : 0;
-                out[at + 23 + 3 * i] = there ? (float) Math.exp(-nearest[2 * i] / 40) : 0;
-                out[at + 24 + 3 * i] = there ? (float) Math.exp(-nearest[2 * i] / 250) : 0;
+                boolean there = 3 * i < nearest.length;
+                int to = at + FIRST + 4 * i;
+                out[to] = there ? log(nearest[3 * i + 1]) - 2.3f : 0;
+                out[to + 1] = there ? (float) Math.exp(-nearest[3 * i] / 40) : 0;
+                out[to + 2] = there ? (float) Math.exp(-nearest[3 * i] / 250) : 0;
+                out[to + 3] = there ? Math.clamp(nearest[3 * i + 2] - size, -3, 3) / 2 : 0;
             }
-            int use = USES.indexOf(b.use());
+            int use = b.use() == null ? -1 : USES.indexOf(b.use());
             if (use >= 0) {
-                out[at + 22 + 3 * KNOWN + use] = 1;
+                out[at + FIRST + 4 * KNOWN + use] = 1;
             }
-            int kind = KINDS.indexOf(b.kind());
+            int kind = b.kind() == null ? -1 : KINDS.indexOf(b.kind());
             if (kind >= 0) {
-                out[at + 22 + 3 * KNOWN + USES.size() + kind] = 1;
+                out[at + FIRST + 4 * KNOWN + USES.size() + kind] = 1;
             }
         }
         return out;
+    }
+
+    /** How high buildings of a size are in this city: the mean logarithm for each step of area, held near that of all where few are known. */
+    private static float[] bySize(List<Building> all, float[] known, float[] areas, float middle) {
+        var sum = new float[16];
+        var count = new float[16];
+        for (int i = 0; i < known.length; i++) {
+            if (!Float.isNaN(known[i]) && all.get(i).role() != Building.PART) {
+                int step = Math.clamp((int) (log(areas[i]) * 1.5f), 0, 15);
+                sum[step] += log(known[i]);
+                count[step]++;
+            }
+        }
+        for (int i = 0; i < 16; i++) {
+            sum[i] = (sum[i] + 5 * middle) / (count[i] + 5);
+        }
+        return sum;
     }
 
     private static float log(float x) {
@@ -175,27 +230,28 @@ final class Heights {
         private final float[][] squares = new float[SIDE * SIDE][];
         private final int[] counts = new int[SIDE * SIDE];
 
-        void add(float x, float y, float height) {
+        void add(float x, float y, float height, float size) {
             int s = square(y) * SIDE + square(x);
             if (squares[s] == null) {
-                squares[s] = new float[24];
-            } else if (squares[s].length == 3 * counts[s]) {
+                squares[s] = new float[32];
+            } else if (squares[s].length == 4 * counts[s]) {
                 squares[s] = Arrays.copyOf(squares[s], 2 * squares[s].length);
             }
-            int at = 3 * counts[s]++;
+            int at = 4 * counts[s]++;
             squares[s][at] = x;
             squares[s][at + 1] = y;
             squares[s][at + 2] = height;
+            squares[s][at + 3] = size;
         }
 
-        /** The heights of the nearest, and how far they are: distance, height, distance, height... Fewer if there are not so many within 700 metres. */
+        /** The nearest: how far, how high, and the logarithm of the area, for each. Fewer if there are not so many within 700 metres. */
         float[] nearest(float x, float y, int count, float notCloserThan) {
-            var best = new float[2 * count];
+            var best = new float[3 * count];
             int found = 0;
             int cx = square(x);
             int cy = square(y);
             for (int ring = 0; ring <= 7; ring++) {
-                if (found == count && best[2 * count - 2] <= (ring - 1) * SQUARE) {
+                if (found == count && best[3 * count - 3] <= (ring - 1) * SQUARE) {
                     break;
                 }
                 for (int sy = Math.max(cy - ring, 0); sy <= Math.min(cy + ring, SIDE - 1); sy++) {
@@ -205,25 +261,25 @@ final class Heights {
                         }
                         int s = sy * SIDE + sx;
                         for (int i = 0; i < counts[s]; i++) {
-                            float dx = squares[s][3 * i] - x;
-                            float dy = squares[s][3 * i + 1] - y;
+                            float dx = squares[s][4 * i] - x;
+                            float dy = squares[s][4 * i + 1] - y;
                             float far = (float) Math.sqrt(dx * dx + dy * dy);
-                            if (far < notCloserThan || found == count && far >= best[2 * count - 2]) {
+                            if (far < notCloserThan || found == count && far >= best[3 * count - 3]) {
                                 continue;
                             }
                             int at = found < count ? found++ : count - 1;
-                            while (at > 0 && best[2 * at - 2] > far) {
-                                best[2 * at] = best[2 * at - 2];
-                                best[2 * at + 1] = best[2 * at - 1];
+                            while (at > 0 && best[3 * at - 3] > far) {
+                                System.arraycopy(best, 3 * at - 3, best, 3 * at, 3);
                                 at--;
                             }
-                            best[2 * at] = far;
-                            best[2 * at + 1] = squares[s][3 * i + 2];
+                            best[3 * at] = far;
+                            best[3 * at + 1] = squares[s][4 * i + 2];
+                            best[3 * at + 2] = squares[s][4 * i + 3];
                         }
                     }
                 }
             }
-            return found == count ? best : Arrays.copyOf(best, 2 * found);
+            return found == count ? best : Arrays.copyOf(best, 3 * found);
         }
 
         float median(float x, float y, int count, float otherwise) {
@@ -231,9 +287,9 @@ final class Heights {
             if (near.length == 0) {
                 return otherwise;
             }
-            var heights = new float[near.length / 2];
+            var heights = new float[near.length / 3];
             for (int i = 0; i < heights.length; i++) {
-                heights[i] = near[2 * i + 1];
+                heights[i] = near[3 * i + 1];
             }
             Arrays.sort(heights);
             return heights[heights.length / 2];

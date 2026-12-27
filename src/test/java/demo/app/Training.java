@@ -23,6 +23,18 @@ final class Training {
     static final List<String> TEST = List.of("Athens,GR", "Paris", "Tokyo", "Manchester,GB", "Chicago", "Amsterdam", "Vienna", "Sydney");
     private static final List<String> TUNE = List.of("Munich", "Toronto", "Philadelphia", "Milan");
     private static final int BATCH = 4096;
+    private static final float STRETCH = Float.parseFloat(System.getProperty("stretch", "0.15"));
+    private static final float NOISE = Float.parseFloat(System.getProperty("noise", "0.3"));
+    private static final float WEIGHT = Float.parseFloat(System.getProperty("weight", "0.05"));
+
+    private static final float[] CHANCE = new float[1 << 20]; // as many random numbers as are needed, made once
+
+    static {
+        var random = new Random(2);
+        for (int i = 0; i < CHANCE.length; i++) {
+            CHANCE[i] = (float) random.nextGaussian();
+        }
+    }
 
     /** @param rows features, @param truth heights */
     private record Task(String city, float[] rows, float[] truth, boolean[] floors, float[] rule) {
@@ -49,7 +61,7 @@ final class Training {
         System.out.printf("%d buildings to learn from, after %.1f s%n", rows, (System.nanoTime() - start) / 1e9);
 
         var guesser = new Guesser();
-        var optimizer = Adam.adamW(guesser.parameters(), 2e-3f, 2e-2f);
+        var optimizer = Adam.adamW(guesser.parameters(), 2e-3f, WEIGHT);
         var rate = LRScheduler.warmupCosine(optimizer, 100, steps, 0.02f);
         var random = new Random(1);
         double sum = 0;
@@ -61,14 +73,23 @@ final class Training {
                 int row = random.nextInt(task.truth.length);
                 System.arraycopy(task.rows, row * Heights.FEATURES, x, i * Heights.FEATURES, Heights.FEATURES);
                 y[i] = (float) Math.log(task.truth[row]);
+                int at = i * Heights.FEATURES;
+                if (!task.floors[row] && STRETCH > 0) {
+                    float by = (float) random.nextGaussian() * STRETCH;
+                    Heights.stretch(x, at, by);
+                    y[i] += by;
+                }
+                for (int j = 2; NOISE > 0 && j < Heights.FEATURES; j++) {
+                    x[at + j] = random.nextFloat() < NOISE / 2 ? 0 : x[at + j] + CHANCE[random.nextInt(CHANCE.length)] * NOISE;
+                }
             }
             Tensor said = guesser.forward(Tensor.of(x, BATCH, Heights.FEATURES));
             Tensor truth = Tensor.of(y, BATCH, 1);
-            Tensor height = said.narrow(1, 0, 1).clamp(0, 6);
+            Tensor height = said.narrow(1, 0, 1).clamp(-1, 7);
             Tensor unsure = said.narrow(1, 1, 1);
             Tensor off = height.sub(truth).abs();
             Tensor metres = height.exp().sub(truth.exp()).abs().mean();
-            Tensor loss = off.mul(unsure.neg().exp()).add(unsure).mean().add(metres.mul(0.15f));
+            Tensor loss = off.mul(unsure.neg().exp()).add(unsure).mean().add(metres.mul(Float.parseFloat(System.getProperty("metres", "0.15"))));
             loss.backward();
             optimizer.clipGradNorm(1f);
             optimizer.step();
@@ -79,10 +100,15 @@ final class Training {
             if (step % 500 == 0) {
                 System.out.printf("step %d: loss %.4f, %.0f s%n", step, sum / 500, (System.nanoTime() - start) / 1e9);
                 sum = 0;
+                if (step % 1500 == 0) {
+                    guesser.train(false);
+                    report("tune", TUNE, release, guesser);
+                    guesser.train(true);
+                }
             }
         }
         guesser.train(false);
-        guesser.save(Path.of("target/heights.safetensors"));
+        guesser.save(Path.of(System.getProperty("out", "target/heights.safetensors")));
         report("tune", TUNE, release, guesser);
         if (test) {
             report("TEST", TEST, release, guesser);
