@@ -3,6 +3,10 @@
 Name a city, and Java rebuilds it in light. Type "Athens, an hour before sunset": the program takes the buildings of Athens out of a public
 dataset of 278 GB, reading about 20 MB of it, and traces every ray of sun through its streets, live, on a web page.
 
+![Paris rises as its buildings arrive, and the sun goes down](media/page.gif)
+
+[The video, at real speed](media/page.mp4); the picture above runs 1.5 times as fast.
+
 It is all Java, in one process, without a database, a map service or an API key:
 
 - [Hardwood](https://github.com/hardwood-hq/hardwood) reads the [Overture Maps](https://overturemaps.org) buildings, Parquet files on the web, and only the row groups around that city
@@ -39,6 +43,8 @@ Drag to turn, scroll to come closer, <kbd>Shift</kbd> and drag or the arrow keys
 The rest is a guess, the median of the nearest known heights. In Midtown nearly all are mapped.
 
 There are no streets, trees, hills or textures. The colours are made up.
+
+![New York by day and at night, Barcelona and Athens](media/cities.jpg)
 
 ## How well it works
 
