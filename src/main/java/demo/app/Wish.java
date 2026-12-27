@@ -36,13 +36,14 @@ final class Wish {
             Someone says which city they want to see, and when. Answer with JSON on one line and nothing else. Leave out every field the sentence says nothing about.
             city: its usual English name, without the country. If a landmark is named, the city where it stands.
             country: two letters such as GR, if the sentence names a country, a state or a region.
-            event: one of dawn, sunrise, morning, noon, afternoon, sunset, dusk, night, midnight. Evening is sunset. Golden hour is sunset with minutes -45.
-            minutes: how long after the event; negative for before it.
+            event: one of dawn, sunrise, morning, noon, afternoon, sunset, dusk, night, midnight. Evening is sunset. Golden hour is 45 minutes before sunset.
+            minutes: how many minutes from the event, if the sentence says so; an hour is 60.
+            side: before or after the event, only together with minutes.
             clock: a time such as 17:30, only if the sentence has one.
             month: 1 to 12, only if a month or a date is named.
             season: spring, summer, autumn or winter, only if named.
             view: high for from above, a plane or a bird; low for near the ground or the roofs; only if the sentence says from where to look.
-            Example: "Oslo from above in May, ten minutes after sunset" is {"city":"Oslo","event":"sunset","minutes":10,"month":5,"view":"high"}
+            Example: "Oslo from above in May, ten minutes after sunset" is {"city":"Oslo","event":"sunset","minutes":10,"side":"after","month":5,"view":"high"}
             The sentence can be in any language.""");
 
     static Answer ask(ChatModel model, String sentence) {
@@ -87,7 +88,7 @@ final class Wish {
                 day = (day + 181) % 365 + 1; // it is the other way round there
             }
         }
-        double hour = hour(text(form, "clock"), text(form, "event"), number(form, "minutes"), lat, day == 0 ? 172 : day);
+        double hour = hour(text(form, "clock"), text(form, "event"), text(form, "side").equals("before") ? -Math.abs(number(form, "minutes")) : number(form, "minutes"), lat, day == 0 ? 172 : day);
         String view = text(form, "view");
         return new Answer(place, hour, day, view.equals("high") ? 3600 : view.equals("low") ? 420 : 0, view.equals("high") ? 50 : view.equals("low") ? 11 : 0);
     }
@@ -107,10 +108,10 @@ final class Wish {
     }
 
     private static double hour(String clock, String event, int minutes, double lat, int day) {
-        if (clock.matches("\\d{1,2}:\\d{2}")) {
-            String[] part = clock.split(":");
+        if (clock.matches("\\d{1,2} ?[:.h] ?\\d{2}")) {
+            String[] part = clock.split(" ?[:.h] ?");
             double hour = Integer.parseInt(part[0]) + Integer.parseInt(part[1]) / 60.0;
-            if (hour < 24) {
+            if (hour < 24 && Integer.parseInt(part[1]) < 60) {
                 return hour;
             }
         }

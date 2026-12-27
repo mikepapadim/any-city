@@ -12,7 +12,7 @@ class WishTest {
 
     @Test
     void formIsTurnedIntoTheSun() {
-        var answer = Wish.check("{\"city\":\"Athens\",\"country\":\"GR\",\"event\":\"sunset\",\"minutes\":-60,\"clock\":\"\",\"month\":0,\"season\":\"\",\"view\":\"high\"}", "");
+        var answer = Wish.check("{\"city\":\"Athens\",\"country\":\"GR\",\"event\":\"sunset\",\"minutes\":60,\"side\":\"before\",\"clock\":\"\",\"month\":0,\"season\":\"\",\"view\":\"high\"}", "");
         assertEquals("GR", answer.place().country());
         assertEquals(24 - Wish.rise(answer.place().lat(), 172) - 1.1, answer.hour(), 0.01);
         assertEquals(0, answer.day());
@@ -24,6 +24,20 @@ class WishTest {
         assertEquals(172, Wish.check("{\"city\":\"Paris\",\"season\":\"summer\"}", "").day());
         int day = Wish.check("{\"city\":\"Sydney\",\"season\":\"summer\"}", "").day();
         assertTrue(day > 340 || day < 20, "day " + day);
+    }
+
+    @Test
+    void clocksAreWrittenInManyWays() {
+        for (String clock : new String[] {"8:30", "08:30", "8h30", "8 h 30", "8.30"}) {
+            assertEquals(8.5, Wish.check("{\"city\":\"Paris\",\"clock\":\"" + clock + "\"}", "").hour(), 0.001, clock);
+        }
+        assertTrue(Double.isNaN(Wish.check("{\"clock\":\"12:75\"}", "").hour()));
+    }
+
+    @Test
+    void placesWithoutPopulationCountsAreThere() {
+        assertEquals("PT", Places.named("Porto").country());
+        assertEquals("ES", Places.all("Valencia").get(1).country());
     }
 
     @Test

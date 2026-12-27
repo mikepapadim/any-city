@@ -20,6 +20,7 @@ final class Places {
     record Place(String name, String own, String country, double lon, double lat, int people) {
     }
 
+    private static final int KNOWN = 30_000; // people; smaller places have names that are words, such as Choir
     private static final Places ALL = new Places();
 
     private final List<Place> places = new ArrayList<>();
@@ -87,7 +88,7 @@ final class Places {
             Place best = null;
             for (int i = 0; i + length <= words.length; i++) {
                 var place = named(String.join(" ", List.of(words).subList(i, i + length)));
-                if (place != null && (best == null || place.people > best.people)) {
+                if (place != null && place.people >= KNOWN && (best == null || place.people > best.people)) {
                     best = place;
                 }
             }

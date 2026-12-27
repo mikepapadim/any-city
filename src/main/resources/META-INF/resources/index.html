@@ -24,6 +24,7 @@ form { display: flex; gap: 8px; } #wish { flex: 1; padding: 11px 13px; font-size
 #hints { display: grid; margin-top: 6px; } #hints button { text-align: left; background: none; font-weight: 500; display: flex; justify-content: space-between; gap: 10px; } #hints button:hover, #hints button.on { background: var(--raised); } #hints span { color: var(--dim); white-space: nowrap; }
 #ideas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; } #ideas button { font-size: 14px; padding: 6px 11px; border-radius: 99px; }
 #facts { top: 20px; right: 20px; width: 300px; } #place { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
+#heard { font-size: 14px; margin-top: 10px; min-height: 20px; } #heard:empty { display: none; } #heard button { font-size: 13px; padding: 3px 9px; border-radius: 99px; margin-top: 4px; }
 #stage { color: var(--sun); min-height: 22px; font-weight: 600; } #stage.bad { color: #ff9b86; }
 dl { display: grid; grid-template-columns: auto auto; gap: 4px 12px; margin: 8px 0 0; font-variant-numeric: tabular-nums; } dt { color: var(--dim); } dd { margin: 0; text-align: right; font-weight: 600; }
 #share { display: flex; height: 8px; border-radius: 8px; overflow: hidden; gap: 2px; margin: 12px 0 6px; } #share i { background: #55a5ea; } #share i + i { background: #dcb23c; } #share i + i + i { background: #e2643f; }
@@ -164,7 +165,7 @@ async function go(place) {
 let listed = [], chosen = -1, typing = 0;
 function hints(places) {
   listed = places; chosen = -1; $('hints').hidden = !places.length;
-  $('hints').replaceChildren(...places.map(p => { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.textContent = p.name; s.textContent = `${p.country}, ${p.people >= 1e6 ? (p.people / 1e6).toFixed(1) + ' million' : number(Math.round(p.people / 1000)) + ',000'}`; b.append(s); b.onclick = () => go(p); return b; }));
+  $('hints').replaceChildren(...places.map(p => { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.textContent = p.name; s.textContent = !p.people ? p.country : `${p.country}, ${p.people >= 1e6 ? (p.people / 1e6).toFixed(1) + ' million' : number(Math.round(p.people / 1000)) + ',000'}`; b.append(s); b.onclick = () => go(p); return b; }));
 }
 const like = async text => (await fetch(`/api/places?like=${encodeURIComponent(text)}`)).json();
 $('wish').oninput = async () => { const mine = ++typing, found = await like($('wish').value); if (mine === typing) hints(found); };
@@ -199,6 +200,7 @@ async function wish(text) {
   $('wish').value = text;
   if (!said.place) return heard('No city in the list is in that sentence.', !said.byModel);
   heard(said.byModel ? `Understood in ${said.seconds.toFixed(1)} s: ${[`${said.place.name}, ${said.place.country}`, said.hour !== null && $('hour-out').textContent, said.day && $('day-out').textContent, said.distance && (said.distance > 1000 ? 'from high up' : 'near the roofs')].filter(Boolean).join(', ')}` : 'Only the city was looked for. Times and views need the language model.', !said.byModel);
+  for (const p of said.others) { const b = document.createElement('button'); b.type = 'button'; b.textContent = `${p.name}, ${p.country}`; b.onclick = () => go(p); $('heard').append(' ', b); }
 }
 async function fetchModel() {
   await fetch('/api/language', {method: 'POST'});

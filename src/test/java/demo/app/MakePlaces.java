@@ -19,7 +19,7 @@ final class MakePlaces {
         var bytes = new LongAdder();
         var places = new ArrayList<Places.Place>();
         try (var file = ParquetFileReader.open(new Remote(args[0], bytes));
-             var rows = file.buildRowReader().projection(ColumnProjection.columns("names", "country", "population", "subtype", "bbox")).filter(FilterPredicate.gtEq("population", 40_000)).build()) {
+             var rows = file.buildRowReader().projection(ColumnProjection.columns("names", "country", "population", "subtype", "class", "bbox")).filter(FilterPredicate.or(FilterPredicate.gtEq("population", 40_000), FilterPredicate.eq("class", "city"))).build()) {
             while (rows.hasNext()) {
                 rows.next();
                 String kind = rows.getString("subtype");
@@ -38,7 +38,7 @@ final class MakePlaces {
                 }
                 var box = rows.getStruct("bbox");
                 places.add(new Places.Place(clean(english), clean(own), rows.isNull("country") ? "" : rows.getString("country"),
-                        (box.getDouble("xmin") + box.getDouble("xmax")) / 2, (box.getDouble("ymin") + box.getDouble("ymax")) / 2, rows.getInt("population")));
+                        (box.getDouble("xmin") + box.getDouble("xmax")) / 2, (box.getDouble("ymin") + box.getDouble("ymax")) / 2, rows.isNull("population") ? 0 : rows.getInt("population"))); // some cities have none, Porto is one
             }
         }
         places.sort(Comparator.comparingInt(Places.Place::people).reversed());

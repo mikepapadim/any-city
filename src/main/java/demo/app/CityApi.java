@@ -34,11 +34,11 @@ public class CityApi {
     private static final Map<String, String> CODE = Map.of("read", "Overture", "wish", "Wish", "march", "Rays", "light", "Rays", "steady", "Light", "plan", "Eye");
     private static volatile long startMillis;
 
-    /** What the page types, and what was understood. {@code hour} is null and the numbers are 0 where the sentence says nothing. */
+    /** What the page types, and what was understood. {@code others} have the same name. {@code hour} is null and the numbers are 0 where the sentence says nothing. */
     public record Sentence(String text) {
     }
 
-    public record Understood(Places.Place place, Double hour, int day, float distance, float pitch, boolean byModel, double seconds) {
+    public record Understood(Places.Place place, List<Places.Place> others, Double hour, int day, float distance, float pitch, boolean byModel, double seconds) {
     }
 
     @Inject
@@ -90,7 +90,8 @@ public class CityApi {
         }
         var heard = language.hear(sentence.text.strip());
         var answer = heard.answer();
-        return new Understood(answer.place(), Double.isNaN(answer.hour()) ? null : answer.hour(), answer.day(), answer.distance(), answer.pitch(), heard.byModel(), heard.seconds());
+        var others = answer.place() == null ? List.<Places.Place>of() : Places.all(answer.place().name()).stream().filter(p -> !p.equals(answer.place())).limit(3).toList();
+        return new Understood(answer.place(), others, Double.isNaN(answer.hour()) ? null : answer.hour(), answer.day(), answer.distance(), answer.pitch(), heard.byModel(), heard.seconds());
     }
 
     @GET
