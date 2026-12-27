@@ -15,8 +15,9 @@ import uk.ac.manchester.tornado.api.types.arrays.IntArray;
 /** Turns a {@link City} into pictures. The city goes to the GPU when it changes; for each picture only the view does. */
 final class Eye implements AutoCloseable {
 
-    static final int WIDTH = 1280;
-    static final int HEIGHT = 720;
+    private static final int SCALE = Integer.getInteger("eye.scale", 1); // 3 for a film in 4K; the page wants 1
+    static final int WIDTH = 1280 * SCALE;
+    static final int HEIGHT = 720 * SCALE;
     private static final int DOTS = WIDTH * HEIGHT;
 
     final FloatArray view = new FloatArray(Rays.VIEW);
