@@ -326,7 +326,7 @@ final class Rays {
                 b *= 1 - glass * 0.80f;
                 boolean home = chance(block * 7919 + floor * 104729 + column * 1299709) < 0.34f;
                 float some = chance(block * 7919 + (floor >> 1) * 7307 + (column >> 2) * 15731); // far away, a few windows together
-                lit = view.get(NIGHT) * (near * (window && home ? 1 : 0) + (1 - near) * (some < 0.18f ? 0.42f : some < 0.5f ? 0.05f : 0.004f));
+                lit = view.get(NIGHT) * (near * (window && home ? 1 : 0) + (1 - near) * (some < 0.18f ? 0.30f : some < 0.5f ? 0.06f : 0.004f));
             }
             if (view.get(GUESSES) > 0.5f) {
                 float grey = (r + g + b) / 3;

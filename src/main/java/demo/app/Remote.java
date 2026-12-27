@@ -7,6 +7,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.LongAdder;
 
 import dev.hardwood.InputFile;
@@ -14,9 +17,9 @@ import dev.hardwood.InputFile;
 /** A file on a web server, for Hardwood: it asks for ranges, and only those are sent. Counts the bytes that really arrive. */
 final class Remote implements InputFile {
 
-    static final HttpClient CLIENT = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
-    private static final int TRIES = 4;
-    private static final int PIECE = 4 << 20; // a long range comes in pieces, side by side
+    static final HttpClient CLIENT = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NORMAL).build();
+    private static final int[] PATIENCE = {6, 12, 25, 60}; // seconds, for each try
+    private static final int PIECE = 2 << 20; // a long range comes in pieces, side by side
 
     private final URI address;
     private final LongAdder arrived;
@@ -30,7 +33,7 @@ final class Remote implements InputFile {
     @Override
     public void open() throws IOException {
         if (length < 0) {
-            var answer = send(HttpRequest.newBuilder(address).timeout(Duration.ofSeconds(20)).method("HEAD", HttpRequest.BodyPublishers.noBody()).build());
+            var answer = send(HttpRequest.newBuilder(address).method("HEAD", HttpRequest.BodyPublishers.noBody()).build());
             if (answer.statusCode() != 200) {
                 throw new IOException(address.getHost() + " answers " + answer.statusCode());
             }
@@ -83,32 +86,36 @@ final class Remote implements InputFile {
         if (size == 0) {
             return;
         }
-        var answer = send(HttpRequest.newBuilder(address).timeout(Duration.ofSeconds(30)).header("Range", "bytes=" + offset + "-" + (offset + size - 1)).build());
+        var answer = send(HttpRequest.newBuilder(address).header("Range", "bytes=" + offset + "-" + (offset + size - 1)).build());
         if (answer.statusCode() != 206 || answer.body().length != size) {
             throw new IOException(address.getHost() + " answers " + answer.statusCode() + " with " + answer.body().length + " of " + size + " bytes");
         }
         System.arraycopy(answer.body(), 0, to, at, size);
     }
 
+    /** Asks again if an answer does not come, or stops on the way: the timeout of the client ends with the headers, so the whole answer has its own. */
     private HttpResponse<byte[]> send(HttpRequest request) throws IOException {
-        for (int i = 1; ; i++) {
+        for (int i = 0; ; i++) {
+            boolean last = i == PATIENCE.length - 1;
+            var answer = CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
             try {
-                var answer = CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
-                arrived.add(answer.body().length);
-                if (answer.statusCode() < 500 || i == TRIES) {
-                    return answer;
+                var got = answer.get(PATIENCE[i], TimeUnit.SECONDS);
+                arrived.add(got.body().length);
+                if (got.statusCode() < 500 || last) {
+                    return got;
                 }
-            } catch (IOException e) {
-                if (i == TRIES) {
-                    throw e;
+                Thread.sleep(300L << i);
+            } catch (TimeoutException e) {
+                answer.cancel(true);
+                if (last) {
+                    throw new IOException(address.getHost() + " is too slow", e);
+                }
+            } catch (ExecutionException e) {
+                if (last) {
+                    throw new IOException(e.getCause().toString(), e.getCause());
                 }
             } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IOException("stopped", e);
-            }
-            try {
-                Thread.sleep(200L << i);
-            } catch (InterruptedException e) {
+                answer.cancel(true);
                 Thread.currentThread().interrupt();
                 throw new IOException("stopped", e);
             }

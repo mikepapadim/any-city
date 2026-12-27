@@ -114,6 +114,7 @@ function frame(time) {
   if (waiting) { pen.putImageData(new ImageData(new Uint8ClampedArray(waiting), 1280, 720), 0, 0); waiting = null; socket.readyState === WebSocket.OPEN && socket.send(DRAWN); }
   requestAnimationFrame(frame);
 }
+window.__set = (distance, compass, pitch, x = 0, y = 0) => { touched = true; Object.assign(view, {distance, compass, pitch, x, y}); }; // for recordings
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 function move(x, y) { view.x = clamp(view.x + x, -2500, 2500); view.y = clamp(view.y + y, -2500, 2500); $('tag').hidden = true; }
 const fingers = new Map();

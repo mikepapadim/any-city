@@ -182,7 +182,7 @@ public class Studio {
                     gpuMillis = Start.millis();
                     LOG.infof("the first picture is there after %d ms: %s", gpuMillis, eye.device());
                 }
-                status = new Status(true, "", eye.device(), status.millis == 0 ? millis : 0.95 * status.millis + 0.05 * millis);
+                status = new Status(true, "", eye.device(), count < 20 ? millis : 0.95 * status.millis + 0.05 * millis);
                 if (!wanted.isEmpty()) {
                     frame.asIntBuffer().put(eye.picture.toHeapArray());
                     byte[] copy = frame.array().clone();
