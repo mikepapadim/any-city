@@ -38,7 +38,7 @@ input[type=range] { appearance: none; height: 6px; border-radius: 6px; width: 10
 #tag { position: fixed; pointer-events: none; padding: 8px 12px; border-radius: 12px; translate: -50% calc(-100% - 14px); } #tag b { display: block; font-size: 17px; } #tag span { color: var(--dim); }
 #code { inset: 20px 20px 90px auto; width: min(780px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: 10px; z-index: 2; background: #0e131cf5; } #code nav { display: flex; gap: 6px; flex-wrap: wrap; } #code pre { margin: 0; overflow: auto; flex: 1; font: 13px/1.5 ui-monospace, monospace; }
 #machine { font-size: 13px; color: var(--dim); margin-top: 10px; border-top: 1px solid #ffffff1c; padding-top: 9px; }
-@media (max-width: 1240px) { #tools { bottom: 96px; } }
+@media (max-width: 1440px) { #tools { bottom: 96px; } }
 @media (max-width: 820px) { #facts { top: auto; bottom: 170px; right: 20px; width: auto; left: 20px; padding: 10px 14px; } #facts dl, #machine, .key { display: none; } #time { grid-template-columns: auto 1fr auto; } #ideas { display: none; } #credit { display: none; } }
 </style>
 <canvas id="picture" width="1280" height="720" tabindex="0" aria-label="The city. Drag to turn, wheel to come closer, right button or arrow keys to move, click a building to ask about it"></canvas>
@@ -198,8 +198,8 @@ async function wish(text) {
   if (said.day || said.hour !== null) sun();
   if (said.distance) Object.assign(view, {distance: said.distance, pitch: said.pitch});
   $('wish').value = text;
-  if (!said.place) return heard('No city in the list is in that sentence.', !said.byModel);
-  heard(said.byModel ? `Understood in ${said.seconds.toFixed(1)} s: ${[`${said.place.name}, ${said.place.country}`, said.hour !== null && $('hour-out').textContent, said.day && $('day-out').textContent, said.distance && (said.distance > 1000 ? 'from high up' : 'near the roofs')].filter(Boolean).join(', ')}` : 'Only the city was looked for. Times and views need the language model.', !said.byModel);
+  if (!said.place) return heard('No city in the list is in that sentence. ' + said.problem, !said.byModel && !said.problem);
+  heard(said.byModel ? `Understood in ${said.seconds.toFixed(1)} s: ${[`${said.place.name}, ${said.place.country}`, said.hour !== null && $('hour-out').textContent, said.day && $('day-out').textContent, said.distance && (said.distance > 1000 ? 'from high up' : 'near the roofs')].filter(Boolean).join(', ')}` : `Only the city was looked for. ${said.problem || 'Times and views need the language model.'}`, !said.byModel && !said.problem);
   for (const p of said.others) { const b = document.createElement('button'); b.type = 'button'; b.textContent = `${p.name}, ${p.country}`; b.onclick = () => go(p); $('heard').append(' ', b); }
 }
 async function fetchModel() {

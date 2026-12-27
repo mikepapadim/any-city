@@ -1,0 +1,21 @@
+Any City
+The code is licensed under the Apache License 2.0, see LICENSE.
+
+Map data
+--------
+Buildings: (c) OpenStreetMap contributors and others, by the Overture Maps Foundation, release 2026-12-16.0, under the Open Database License (ODbL) 1.0
+(https://opendatacommons.org/licenses/odbl/1-0/). See https://docs.overturemaps.org/attribution/ for all sources.
+src/main/resources/first.parquet (buildings of Midtown, New York) is an extract of that database. It stays under the ODbL, and so do the files that the
+demo keeps in ~/.cache/any-city.
+src/main/resources/places.tsv (names, positions and populations of cities) is an extract of Overture's divisions, also under the ODbL.
+
+Font
+----
+Figtree, Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree), under the SIL Open Font License 1.1
+(https://openfontlicense.org).
+
+Downloaded only when a visitor asks for it
+------------------------------------------
+Qwen3.5 4B, Alibaba Cloud, Apache License 2.0; GGUF version by Unsloth
+
+None of these projects endorse this demo.

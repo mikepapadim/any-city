@@ -11,7 +11,7 @@ export PORT="${PORT:-8105}"
 app=target/quarkus-app
 java="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 # GraalVM turns JVMCI on, and then uses only a part of the cache
-options=(--enable-native-access=ALL-UNNAMED -XX:+UnlockExperimentalVMOptions -XX:+IgnoreUnrecognizedVMOptions -XX:-EnableJVMCI ${JAVA_OPTS:-})
+options=(-Xmx8g --enable-native-access=ALL-UNNAMED --add-modules=jdk.incubator.vector -XX:+UnlockExperimentalVMOptions -XX:+IgnoreUnrecognizedVMOptions -XX:-EnableJVMCI ${JAVA_OPTS:-})
 
 feature=$("$java" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.specification.version = //p')
 if [ "${feature%%.*}" -lt 25 ]; then

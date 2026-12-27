@@ -66,24 +66,24 @@ final class Training {
         var random = new Random(1);
         double sum = 0;
         for (int step = 1; step <= steps; step++) {
-            var x = new float[BATCH * Heights.FEATURES];
+            var x = new float[BATCH * Features.COUNT];
             var y = new float[BATCH];
             for (int i = 0; i < BATCH; i++) {
                 var task = learn.get(random.nextInt(learn.size())); // each city as often as any other
                 int row = random.nextInt(task.truth.length);
-                System.arraycopy(task.rows, row * Heights.FEATURES, x, i * Heights.FEATURES, Heights.FEATURES);
+                System.arraycopy(task.rows, row * Features.COUNT, x, i * Features.COUNT, Features.COUNT);
                 y[i] = (float) Math.log(task.truth[row]);
-                int at = i * Heights.FEATURES;
+                int at = i * Features.COUNT;
                 if (!task.floors[row] && STRETCH > 0) {
                     float by = (float) random.nextGaussian() * STRETCH;
-                    Heights.stretch(x, at, by);
+                    Features.stretch(x, at, by);
                     y[i] += by;
                 }
-                for (int j = 2; NOISE > 0 && j < Heights.FEATURES; j++) {
+                for (int j = 2; NOISE > 0 && j < Features.COUNT; j++) {
                     x[at + j] = random.nextFloat() < NOISE / 2 ? 0 : x[at + j] + CHANCE[random.nextInt(CHANCE.length)] * NOISE;
                 }
             }
-            Tensor said = guesser.forward(Tensor.of(x, BATCH, Heights.FEATURES));
+            Tensor said = guesser.forward(Tensor.of(x, BATCH, Features.COUNT));
             Tensor truth = Tensor.of(y, BATCH, 1);
             Tensor height = said.narrow(1, 0, 1).clamp(-1, 7);
             Tensor unsure = said.narrow(1, 1, 1);
@@ -173,7 +173,7 @@ final class Training {
                 floors[i] = b.floors() > 0;
                 rule[i] = floors[i] ? known[which[i]] : near.median(b.walls()[0], b.walls()[1], 9, 9);
             }
-            return new Task(name, Heights.features(all, known, which), truth, floors, rule);
+            return new Task(name, Features.features(all, known, which), truth, floors, rule);
         } catch (Exception e) {
             throw new IllegalStateException(name, e);
         }

@@ -38,7 +38,7 @@ public class CityApi {
     public record Sentence(String text) {
     }
 
-    public record Understood(Places.Place place, List<Places.Place> others, Double hour, int day, float distance, float pitch, boolean byModel, double seconds) {
+    public record Understood(Places.Place place, List<Places.Place> others, Double hour, int day, float distance, float pitch, boolean byModel, double seconds, String problem) {
     }
 
     @Inject
@@ -70,6 +70,7 @@ public class CityApi {
     @GET
     @Path("/places")
     public List<Places.Place> places(@QueryParam("like") String like) {
+        language.wake();
         return like == null ? List.of() : Places.like(like, 7);
     }
 
@@ -90,8 +91,8 @@ public class CityApi {
         }
         var heard = language.hear(sentence.text.strip());
         var answer = heard.answer();
-        var others = answer.place() == null ? List.<Places.Place>of() : Places.all(answer.place().name()).stream().filter(p -> !p.equals(answer.place())).limit(3).toList();
-        return new Understood(answer.place(), others, Double.isNaN(answer.hour()) ? null : answer.hour(), answer.day(), answer.distance(), answer.pitch(), heard.byModel(), heard.seconds());
+        var others = answer.place() == null ? List.<Places.Place>of() : Places.all(answer.place().name()).stream().filter(p -> !p.equals(answer.place()) && p.people() >= 100_000).limit(3).toList();
+        return new Understood(answer.place(), others, Double.isNaN(answer.hour()) ? null : answer.hour(), answer.day(), answer.distance(), answer.pitch(), heard.byModel(), heard.seconds(), heard.problem());
     }
 
     @GET

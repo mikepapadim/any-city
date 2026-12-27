@@ -7,16 +7,9 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Queue;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.stream.IntStream;
 
 import dev.hardwood.InputFile;
 import io.quarkus.runtime.ShutdownEvent;
@@ -43,7 +36,7 @@ public class Studio {
 
     /** What the page says about the city. */
     public record News(String place, String stage, String problem, long bytes, long all, double seconds, int buildings, int mapped, int floors, int guessed, float highest, float sunHeight,
-            float sunCompass, double millis, String release, boolean cached, int asked, double askMillis) {
+            float sunCompass, double millis, String release, boolean cached) {
     }
 
     public record Found(float x, float y, float height, String source, String kind, int floors) {
@@ -80,11 +73,7 @@ public class Studio {
     private volatile City city;
     private volatile City.Plan shown;
     private volatile long readBefore; // bytes, when this city was asked for
-    private volatile News news = new News("", "", "", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", false, 0, 0);
-    private final Queue<Question> questions = new ConcurrentLinkedQueue<>();
-    private volatile boolean guessing = Studio.class.getResource("/heights.safetensors") != null; // it missed its limit, so it is not bundled, see docs/height-network.md
-    private volatile int guessed; // by the network, the last time
-    private volatile double guessMillis;
+    private volatile News news = new News("", "", "", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", false);
     private volatile long gpuMillis;
     private volatile boolean open = true;
     private volatile int visit; // counts the cities, so that a late part of the last one is not shown
@@ -126,7 +115,6 @@ public class Studio {
     private static final String FIRST = "New York, Midtown";
 
     private void run() throws InterruptedException, IOException {
-        System.getProperties().putIfAbsent("jitnn.backend", "tornado");
         TornadoRuntimeProvider.setProperty(RuntimeFlags.DEVICE_MEMORY, MEMORY); // before the first plan
         city = new City();
         var frame = ByteBuffer.allocate(4 * Eye.WIDTH * Eye.HEIGHT).order(ByteOrder.LITTLE_ENDIAN);
@@ -142,15 +130,7 @@ public class Studio {
             Object[] before = {};
             float compass = -1;
             float height = -90;
-            Guesser guesser = null;
             while (open) {
-                if (guesser == null && guessing && gpuMillis > 0) {
-                    guesser = Guesser.trained();
-                    guessing = guesser != null;
-                }
-                if (guessing && guesser != null) {
-                    answer(guesser);
-                }
                 var plan = next;
                 if (plan != null) {
                     next = null;
@@ -208,7 +188,7 @@ public class Studio {
                     byte[] copy = frame.array().clone();
                     var facts = news;
                     var say = new News(facts.place, facts.stage, facts.problem, facts.stage.isEmpty() || overture == null ? facts.bytes : overture.arrived.sum() - readBefore, facts.all, facts.seconds, facts.buildings, facts.mapped, facts.floors, facts.guessed, facts.highest,
-                            Math.round(height * 10) / 10f, Math.round(compass), Math.round(status.millis * 10) / 10.0, facts.release, facts.cached, guessed, Math.round(guessMillis * 10) / 10.0);
+                            Math.round(height * 10) / 10f, Math.round(compass), Math.round(status.millis * 10) / 10.0, facts.release, facts.cached);
                     wanted.forEach(page -> {
                         page.picture(copy);
                         page.news(say);
@@ -234,7 +214,7 @@ public class Studio {
             mine = ++visit;
         }
         lat = toLat;
-        news = new News(place, "Looking for the right part of the file", "", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", false, 0, 0);
+        news = new News(place, "Looking for the right part of the file", "", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", false);
         reader.execute(() -> {
             long start = System.nanoTime();
             var all = new ArrayList<Building>();
@@ -280,47 +260,6 @@ public class Studio {
         });
     }
 
-    /** A question for the network, which lives on the thread of the GPU. */
-    private record Question(float[] rows, CompletableFuture<float[]> answer) {
-    }
-
-    private Heights.Known heights(List<Building> all) {
-        var simple = Heights.simple(all);
-        if (Thread.currentThread() == thread || !guessing) {
-            return simple;
-        }
-        int[] unknown = IntStream.range(0, all.size()).filter(i -> simple.sources()[i] == City.GUESSED).toArray();
-        if (unknown.length == 0) {
-            return simple;
-        }
-        var question = new Question(Heights.features(all, Heights.known(all).heights(), unknown), new CompletableFuture<>());
-        questions.add(question);
-        try {
-            float[] said = question.answer.get(20, TimeUnit.SECONDS);
-            for (int i = 0; i < unknown.length; i++) {
-                simple.heights()[unknown[i]] = said[i];
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (ExecutionException | TimeoutException e) {
-            LOG.warnf("the network does not answer, so a simple rule guesses: %s", e);
-        }
-        return simple;
-    }
-
-    private void answer(Guesser guesser) {
-        for (var question = questions.poll(); question != null; question = questions.poll()) {
-            try {
-                long start = System.nanoTime();
-                question.answer.complete(guesser.guess(question.rows));
-                guessed = question.rows.length / Heights.FEATURES;
-                guessMillis = (System.nanoTime() - start) / 1e6;
-            } catch (RuntimeException | Error e) {
-                question.answer.completeExceptionally(e);
-            }
-        }
-    }
-
     private void publish(int mine, News facts) {
         if (mine == visit) {
             news = facts;
@@ -328,12 +267,12 @@ public class Studio {
     }
 
     private static News problem(String place, String text) {
-        return new News(place, "", text, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", false, 0, 0);
+        return new News(place, "", text, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", false);
     }
 
     /** Makes the plan of what is there so far. New buildings rise from the middle outwards. */
     private void arrived(List<Building> all, List<Float> born, int mine) {
-        var known = heights(all);
+        var known = Heights.simple(all);
         float now = now() + 0.15f;
         for (int i = born.size(); i < all.size(); i++) {
             float[] w = all.get(i).walls();
@@ -376,7 +315,7 @@ public class Studio {
         } catch (IOException e) {
             LOG.debug("no release", e);
         }
-        return new News(place, stage, "", tally.bytes(), bytes, start == 0 ? 0 : (System.nanoTime() - start) / 1e9, count, mapped, floors, count - mapped - floors, highest, 0, 0, 0, release, cached, 0, 0);
+        return new News(place, stage, "", tally.bytes(), bytes, start == 0 ? 0 : (System.nanoTime() - start) / 1e9, count, mapped, floors, count - mapped - floors, highest, 0, 0, 0, release, cached);
     }
 
     /** What is at a spot of the picture. The kernel's own method, run by the CPU: one ray is no work for a GPU. */

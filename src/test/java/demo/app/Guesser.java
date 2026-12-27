@@ -19,7 +19,7 @@ final class Guesser extends Module {
     static final int BATCH = 8192; // always as many, so that the GPU needs one plan only
 
     // tag::network[]
-    private final Linear in = child(new Linear(Heights.FEATURES, 192, 1));
+    private final Linear in = child(new Linear(Features.COUNT, 192, 1));
     private final Linear one = child(new Linear(192, 192, 2));
     private final Linear two = child(new Linear(192, 192, 3));
     private final Linear three = child(new Linear(192, 192, 4));
@@ -40,14 +40,14 @@ final class Guesser extends Module {
 
     /** @return the height for each row of features */
     float[] guess(float[] features) {
-        int count = features.length / Heights.FEATURES;
+        int count = features.length / Features.COUNT;
         var heights = new float[count];
-        var batch = new float[BATCH * Heights.FEATURES];
+        var batch = new float[BATCH * Features.COUNT];
         for (int from = 0; from < count; from += BATCH) {
             int size = Math.min(BATCH, count - from);
             Arrays.fill(batch, 0);
-            System.arraycopy(features, from * Heights.FEATURES, batch, 0, size * Heights.FEATURES);
-            float[] said = Grad.inference(() -> forward(Tensor.of(batch, BATCH, Heights.FEATURES))).toFloatArray();
+            System.arraycopy(features, from * Features.COUNT, batch, 0, size * Features.COUNT);
+            float[] said = Grad.inference(() -> forward(Tensor.of(batch, BATCH, Features.COUNT))).toFloatArray();
             for (int i = 0; i < size; i++) {
                 heights[from + i] = (float) Math.clamp(Math.exp(said[2 * i]), 2, 400);
             }

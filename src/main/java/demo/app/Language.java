@@ -46,10 +46,11 @@ public class Language {
     }
 
     /** @param byModel false when only the name of a city was looked for */
-    record Heard(Wish.Answer answer, boolean byModel, double seconds) {
+    record Heard(Wish.Answer answer, boolean byModel, double seconds, String problem) {
     }
 
     private final ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("language").daemon().factory());
+    private final AtomicBoolean awake = new AtomicBoolean();
     private final AtomicBoolean loading = new AtomicBoolean();
     private volatile double part = -1;
     private volatile String problem = "";
@@ -72,23 +73,42 @@ public class Language {
     Heard hear(String sentence) throws InterruptedException {
         long start = System.nanoTime();
         Path file = file();
+        String why = file == null ? "" : "The language model did not work; the log says why.";
         if (file != null) {
-            Callable<Wish.Answer> ask = () -> {
-                if (model == null) {
-                    model = Wish.model(file);
-                }
-                return Wish.ask(model, sentence);
-            };
+            Callable<Wish.Answer> ask = () -> Wish.ask(model(file), sentence);
             var answer = thread.submit(ask);
             try {
-                var heard = new Heard(answer.get(), true, (System.nanoTime() - start) / 1e9);
+                var heard = new Heard(answer.get(), true, (System.nanoTime() - start) / 1e9, "");
                 LOG.infof("understood in %.1f s on the CPU", heard.seconds);
                 return heard;
             } catch (ExecutionException e) {
                 LOG.error("the language model does not work, so only the city is looked for", e.getCause());
             }
         }
-        return new Heard(Wish.check("", sentence), false, (System.nanoTime() - start) / 1e9);
+        return new Heard(Wish.check("", sentence), false, (System.nanoTime() - start) / 1e9, why);
+    }
+
+    private ChatModel model(Path file) {
+        if (model == null) {
+            long start = System.nanoTime();
+            model = Wish.model(file);
+            LOG.infof("the language model is ready after %.1f s", (System.nanoTime() - start) / 1e9);
+        }
+        return model;
+    }
+
+    /** Gets the model ready while the visitor still types. */
+    void wake() {
+        Path file = file();
+        if (file != null && !awake.getAndSet(true)) {
+            thread.execute(() -> {
+                try {
+                    model(file);
+                } catch (RuntimeException | Error e) {
+                    LOG.debug("the first sentence will tell", e);
+                }
+            });
+        }
     }
 
     /** Begins the download, if there is a need. */
