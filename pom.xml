@@ -72,26 +72,22 @@
             <groupId>io.github.beehive-lab</groupId>
             <artifactId>tornado-cublas</artifactId>
             <version>${tornadovm.version}</version>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.github.beehive-lab</groupId>
             <artifactId>tornado-cudnn</artifactId>
             <version>${tornadovm.version}</version>
-            <scope>test</scope>
         </dependency>
         <!-- jitNN refers to it when it runs on Metal -->
         <dependency>
             <groupId>io.github.beehive-lab</groupId>
             <artifactId>tornado-mlx</artifactId>
             <version>${tornadovm.version}</version>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>ai.beestream</groupId>
             <artifactId>jitnn-nn</artifactId>
             <version>${jitnn.version}</version>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.qxotic</groupId>
@@ -130,6 +126,7 @@
                     <include>Light.java</include>
                     <include>Eye.java</include>
                     <include>Wish.java</include>
+                    <include>Guesser.java</include>
                 </includes>
             </resource>
         </resources>

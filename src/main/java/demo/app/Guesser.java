@@ -1,7 +1,10 @@
 package demo.app;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -11,7 +14,10 @@ import ai.beestream.jitnn.io.StateDict;
 import ai.beestream.jitnn.nn.Linear;
 import ai.beestream.jitnn.nn.Module;
 
-/** A small neural network, in jitNN, that guesses heights that nobody has mapped. It has learned from other cities. Belongs to the thread of the GPU. */
+/**
+ * A small neural network, in jitNN, that guesses heights that nobody has mapped. It has learned from other cities; three of them are asked together.
+ * Belongs to the thread of the GPU. How well it guesses is in docs/height-network.md.
+ */
 final class Guesser extends Module {
 
     static final int BATCH = 8192; // always as many, so that the GPU needs one plan only
@@ -61,24 +67,55 @@ final class Guesser extends Module {
         return heights;
     }
 
-    /** With what it has learned. */
-    static Guesser load(Path file) throws IOException {
-        var guesser = new Guesser(0);
-        guesser.train(false);
-        var state = StateDict.load(file);
-        var parameters = guesser.parameters();
-        for (int i = 0; i < parameters.size(); i++) {
-            parameters.get(i).copyFrom(state.tensor("weights." + i).toFloatArray());
+    /** The networks that are part of the demo. */
+    static List<Guesser> trained() throws IOException {
+        Path file = Files.createTempFile("heights", ".safetensors");
+        try (var in = Guesser.class.getResourceAsStream("/heights.safetensors")) {
+            Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
+            return load(file);
+        } finally {
+            Files.delete(file);
         }
-        return guesser;
     }
 
-    void save(Path file) throws IOException {
-        List<float[]> values = parameters().stream().map(Tensor::toFloatArray).toList();
+    static List<Guesser> load(Path file) throws IOException {
+        var state = StateDict.load(file);
+        var all = new ArrayList<Guesser>();
+        while (state.hasTensor(all.size() + ".0")) {
+            var guesser = new Guesser(0);
+            guesser.train(false);
+            var parameters = guesser.parameters();
+            for (int i = 0; i < parameters.size(); i++) {
+                parameters.get(i).copyFrom(state.tensor(all.size() + "." + i).toFloatArray());
+            }
+            all.add(guesser);
+        }
+        return all;
+    }
+
+    static void save(List<Guesser> all, Path file) throws IOException {
         var state = new StateDict();
-        for (int i = 0; i < values.size(); i++) {
-            state.put("weights." + i, Tensor.of(values.get(i), parameters().get(i).shape().dims()));
+        for (int n = 0; n < all.size(); n++) {
+            var parameters = all.get(n).parameters();
+            for (int i = 0; i < parameters.size(); i++) {
+                state.put(n + "." + i, Tensor.of(parameters.get(i).toFloatArray(), parameters.get(i).shape().dims()));
+            }
         }
         state.save(file);
+    }
+
+    /** @return the height for each row, by the mean of the logarithms */
+    static float[] together(List<Guesser> guessers, float[] rows) {
+        var out = new float[rows.length / Features.COUNT];
+        for (var guesser : guessers) {
+            float[] said = guesser.guess(rows);
+            for (int i = 0; i < out.length; i++) {
+                out[i] += (float) Math.log(said[i]) / guessers.size();
+            }
+        }
+        for (int i = 0; i < out.length; i++) {
+            out[i] = (float) Math.exp(out[i]);
+        }
+        return out;
     }
 }

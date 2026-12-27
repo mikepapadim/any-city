@@ -2,6 +2,7 @@ package demo.app;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /** What the network of docs/height-network.md is told about buildings. */
 final class Features {
@@ -59,7 +60,7 @@ final class Features {
         float high = logCount == 0 ? log(20) : logs[logCount * 9 / 10];
         float[] bySize = bySize(all, known, areas, middle);
         var out = new float[which.length * COUNT];
-        for (int n = 0; n < which.length; n++) {
+        IntStream.range(0, which.length).parallel().forEach(n -> {
             var b = all.get(which[n]);
             float[] w = b.walls();
             int at = n * COUNT;
@@ -148,11 +149,11 @@ final class Features {
             if (use >= 0) {
                 out[at + FIRST + 4 * KNOWN + use] = 1;
             }
-            int kind = b.kind() == null ? -1 : KINDS.indexOf(b.kind());
-            if (kind >= 0) {
-                out[at + FIRST + 4 * KNOWN + USES.size() + kind] = 1;
+            int type = b.kind() == null ? -1 : KINDS.indexOf(b.kind());
+            if (type >= 0) {
+                out[at + FIRST + 4 * KNOWN + USES.size() + type] = 1;
             }
-        }
+        });
         return out;
     }
 

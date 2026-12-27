@@ -31,7 +31,7 @@ public class CityApi {
     public record Goal(String name, double lon, double lat) {
     }
 
-    private static final Map<String, String> CODE = Map.of("read", "Overture", "wish", "Wish", "march", "Rays", "light", "Rays", "steady", "Light", "plan", "Eye");
+    private static final Map<String, String> CODE = Map.of("read", "Overture", "wish", "Wish", "march", "Rays", "light", "Rays", "steady", "Light", "plan", "Eye", "network", "Guesser");
     private static volatile long startMillis;
 
     /** What the page types, and what was understood. {@code others} have the same name. {@code hour} is null and the numbers are 0 where the sentence says nothing. */

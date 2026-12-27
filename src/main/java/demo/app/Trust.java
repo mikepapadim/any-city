@@ -1,8 +1,10 @@
 package demo.app;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.function.UnaryOperator;
 
 /**
  * How far to believe the networks in one city. It hides a fifth of the heights that this city does have mapped, five times, and sees whether the
@@ -16,36 +18,21 @@ import java.util.Random;
 record Trust(float plain, float floors) {
 
     private static final int FOLDS = 5;
-    private static final float DOUBT = Float.parseFloat(System.getProperty("doubt", "30")); // as if so many heights had spoken for the network
+    private static final float DOUBT = 30; // as if so many heights had spoken for the network
 
     float mix(float rule, float network, boolean hasFloors) {
         return rule + (hasFloors ? floors : plain) * (network - rule);
     }
 
-    /** @return the height for each row, by the mean of the logarithms */
-    static float[] mean(List<Guesser> guessers, float[] rows) {
-        var out = new float[rows.length / Features.COUNT];
-        for (var guesser : guessers) {
-            float[] said = guesser.guess(rows);
-            for (int i = 0; i < out.length; i++) {
-                out[i] += (float) Math.log(said[i]) / guessers.size();
-            }
-        }
-        for (int i = 0; i < out.length; i++) {
-            out[i] = (float) Math.exp(out[i]);
-        }
-        return out;
-    }
-
     /** @param known heights, mapped or by floors; NaN where neither is known, or where it is hidden */
-    static Trust of(List<Guesser> guessers, List<Building> all, float[] known) {
+    static Trust of(UnaryOperator<float[]> networks, List<Building> all, float[] known) {
         var mapped = new ArrayList<Integer>();
         for (int i = 0; i < known.length; i++) {
             if (all.get(i).height() > 0 && known[i] == all.get(i).height()) {
                 mapped.add(i);
             }
         }
-        java.util.Collections.shuffle(mapped, new Random(3));
+        Collections.shuffle(mapped, new Random(3));
         var wrong = new double[2][11];
         for (int fold = 0; fold < FOLDS; fold++) {
             var rest = known.clone();
@@ -60,7 +47,7 @@ record Trust(float plain, float floors) {
                 continue;
             }
             int[] which = hidden.stream().mapToInt(i -> i).toArray();
-            float[] said = mean(guessers, Features.features(all, rest, which));
+            float[] said = networks.apply(Features.features(all, rest, which));
             var near = Heights.neighbours(all, rest);
             for (int n = 0; n < which.length; n++) {
                 var b = all.get(which[n]);

@@ -2,12 +2,15 @@ package demo.app;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 
 /** How high each building is: as mapped, or by its floors, or guessed. */
 final class Heights {
 
     static final float FLOOR = 3.2f; // metres
     private static final int NEAR = 9;
+
     /** @param sources one of {@link City#MAPPED}, {@link City#FLOORS}, {@link City#GUESSED} */
     record Known(float[] heights, byte[] sources) {
     }
@@ -41,6 +44,25 @@ final class Heights {
             }
         }
         return new Known(heights, known.sources);
+    }
+
+    /** What the networks say of all that is not mapped, as far as they can be trusted in this city. Parts of buildings keep to the simple rule. */
+    static Known learned(List<Building> all, UnaryOperator<float[]> networks) {
+        var simple = simple(all);
+        int[] whole = IntStream.range(0, all.size()).filter(i -> all.get(i).role() != Building.PART).toArray();
+        var buildings = IntStream.of(whole).mapToObj(all::get).toList();
+        float[] known = known(buildings).heights;
+        int[] which = IntStream.range(0, whole.length).filter(n -> simple.sources[whole[n]] != City.MAPPED).toArray();
+        if (which.length == 0) {
+            return simple;
+        }
+        var trust = Trust.of(networks, buildings, known);
+        float[] said = networks.apply(Features.features(buildings, known, which));
+        for (int n = 0; n < which.length; n++) {
+            int i = whole[which[n]];
+            simple.heights[i] = trust.mix(simple.heights[i], said[n], simple.sources[i] == City.FLOORS);
+        }
+        return simple;
     }
 
     static Neighbours neighbours(List<Building> all, float[] heights) {

@@ -17,7 +17,7 @@ import dev.hardwood.InputFile;
 
 /**
  * Teaches the {@link Guesser}, with the cities in the cache: {@code Training <steps> <seed> <file>}. It hides most of the mapped heights of a city,
- * and the network has to find them. {@code Training judge tune|test <file> ...} judges the mean of some networks.
+ * and the network has to find them. {@code Training judge tune|test|join <file> ...} judges the mean of some networks, or puts them into the demo.
  * The cities in TEST are never learned from, and were chosen before the first try of the second round.
  */
 final class Training {
@@ -48,7 +48,11 @@ final class Training {
             boolean test = args[1].equals("test");
             var guessers = new ArrayList<Guesser>();
             for (int i = 2; i < args.length; i++) {
-                guessers.add(Guesser.load(Path.of(args[i])));
+                guessers.addAll(Guesser.load(Path.of(args[i])));
+            }
+            if (args[1].equals("join")) { // into the file of the demo
+                Guesser.save(guessers, Path.of("src/main/resources/heights.safetensors"));
+                System.exit(0);
             }
             report(args[1], test ? TEST : TUNE, release, guessers);
             System.exit(0);
@@ -119,7 +123,7 @@ final class Training {
             }
         }
         guesser.train(false);
-        guesser.save(Path.of(args[2]));
+        Guesser.save(List.of(guesser), Path.of(args[2]));
         report("tune", TUNE, release, List.of(guesser));
         System.exit(0);
     }
@@ -130,8 +134,8 @@ final class Training {
         for (String name : cities) {
             var place = Fetch.place(name);
             var task = task(name, Store.file(release, place.lon(), place.lat()), 7, 0.05, Integer.MAX_VALUE);
-            float[] said = Trust.mean(guessers, task.rows);
-            var trust = Trust.of(guessers, task.all, task.known);
+            float[] said = Guesser.together(guessers, task.rows);
+            var trust = Trust.of(rows -> Guesser.together(guessers, rows), task.all, task.known);
             var off = new double[3];
             for (int i = 0; i < said.length; i++) {
                 off[0] += Math.abs(task.rule[i] - task.truth[i]) / said.length;
