@@ -1,9 +1,7 @@
 package demo.app;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 
@@ -19,11 +17,19 @@ final class Guesser extends Module {
     static final int BATCH = 8192; // always as many, so that the GPU needs one plan only
 
     // tag::network[]
-    private final Linear in = child(new Linear(Features.COUNT, 192, 1));
-    private final Linear one = child(new Linear(192, 192, 2));
-    private final Linear two = child(new Linear(192, 192, 3));
-    private final Linear three = child(new Linear(192, 192, 4));
-    private final Linear out = child(new Linear(192, 2, 5));
+    private final Linear in;
+    private final Linear one;
+    private final Linear two;
+    private final Linear three;
+    private final Linear out;
+
+    Guesser(int seed) {
+        in = child(new Linear(Features.COUNT, 192, 10 * seed + 1));
+        one = child(new Linear(192, 192, 10 * seed + 2));
+        two = child(new Linear(192, 192, 10 * seed + 3));
+        three = child(new Linear(192, 192, 10 * seed + 4));
+        out = child(new Linear(192, 2, 10 * seed + 5));
+    }
 
     /** @return for each building the logarithm of its height, and of how far off that may be */
     @Override
@@ -55,25 +61,16 @@ final class Guesser extends Module {
         return heights;
     }
 
-    /** With what it has learned, or null if that is not there. */
-    static Guesser trained() throws IOException {
-        Path file = Files.createTempFile("heights", ".safetensors");
-        try (var in = Guesser.class.getResourceAsStream("/heights.safetensors")) {
-            if (in == null) {
-                return null;
-            }
-            Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
-            var guesser = new Guesser();
-            guesser.train(false);
-            var state = StateDict.load(file);
-            var parameters = guesser.parameters();
-            for (int i = 0; i < parameters.size(); i++) {
-                parameters.get(i).copyFrom(state.tensor("weights." + i).toFloatArray());
-            }
-            return guesser;
-        } finally {
-            Files.delete(file);
+    /** With what it has learned. */
+    static Guesser load(Path file) throws IOException {
+        var guesser = new Guesser(0);
+        guesser.train(false);
+        var state = StateDict.load(file);
+        var parameters = guesser.parameters();
+        for (int i = 0; i < parameters.size(); i++) {
+            parameters.get(i).copyFrom(state.tensor("weights." + i).toFloatArray());
         }
+        return guesser;
     }
 
     void save(Path file) throws IOException {
