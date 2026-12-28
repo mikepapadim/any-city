@@ -22,7 +22,7 @@ jbang anycity@mikepapadim/any-city
 ```
 
 Then open http://localhost:8105. It begins with Midtown, New York, which is part of the demo. You need Linux x86-64, an NVIDIA GPU with its
-driver and 2 GB of free memory, and the CUDA toolkit. TornadoVM comes from Maven Central. The code has a Metal driver for Macs with it, but nobody has tested it there.
+driver and 2 GB of free memory, and the CUDA toolkit. TornadoVM comes from Maven Central. It also runs on Macs with Apple silicon, tested on an M4 Pro.
 
 `PORT` changes the port. The server listens on localhost only. Cities are kept in `~/.cache/any-city`, 1 to 2 MB each.
 
